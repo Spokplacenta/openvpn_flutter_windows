@@ -143,7 +143,12 @@ function Show-Environment($settings) {
         Write-Host 'Service         : OpenVPNServiceInteractive not found' -ForegroundColor Red
     }
     Write-Host "ACL of config_dir:"
-    icacls $settings.config_dir | Select-Object -First 8 | ForEach-Object { Write-Host "  $_" }
+    # No trailing '\': it would escape the closing quote of the native argument.
+    try {
+        icacls $settings.config_dir.TrimEnd('\') 2>&1 | Select-Object -First 8 | ForEach-Object { Write-Host "  $_" }
+    } catch {
+        Write-Host "  icacls failed: $($_.Exception.Message)"
+    }
 }
 
 # --------------------------------------------------------------------------
