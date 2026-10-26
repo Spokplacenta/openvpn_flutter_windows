@@ -1,0 +1,23 @@
+name: openvpn_flutter_windows_example
+description: "Demonstrates the openvpn_flutter_windows plugin."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  openvpn_flutter: ^2.0.0
+  openvpn_flutter_windows:
+    path: ../
+
+dev_dependencies:
+  flutter_lints: ^5.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

@@ -1,0 +1,30 @@
+name: openvpn_flutter_windows
+description: Windows implementation of openvpn_flutter, driving the official OpenVPN 2.7 Interactive Service (ovpn-dco/TAP).
+version: 2.0.0-dev.1
+repository: https://github.com/Spokplacenta/openvpn_flutter_windows
+issue_tracker: https://github.com/Spokplacenta/openvpn_flutter_windows/issues
+topics:
+  - vpn
+  - openvpn
+  - windows
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+  flutter: ">=3.10.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  openvpn_flutter: ">=2.0.0 <3.0.0"
+
+dev_dependencies:
+  flutter_lints: ^5.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  plugin:
+    implements: openvpn_flutter
+    platforms:
+      windows:
+        pluginClass: OpenvpnFlutterWindowsPluginCApi
