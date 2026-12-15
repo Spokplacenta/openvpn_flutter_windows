@@ -99,6 +99,7 @@ function(openvpn_flutter_windows_bundled_runtime out_var)
   set(version "${OPENVPN_FLUTTER_WINDOWS_RUNTIME_VERSION}")
   set(msi_name "OpenVPN-${version}-${_ofw_runtime_release}-${msi_arch}.msi")
   set(work_dir "${CMAKE_CURRENT_BINARY_DIR}/openvpn_runtime")
+  file(MAKE_DIRECTORY "${work_dir}")
 
   _ofw_runtime_setting(OPENVPN_FLUTTER_WINDOWS_RUNTIME_DIR runtime_dir)
   _ofw_runtime_setting(OPENVPN_FLUTTER_WINDOWS_RUNTIME_MSI msi)
