@@ -22,6 +22,17 @@
   arm64) and its Authenticode signature ("OpenVPN Inc."), installs it with
   `msiexec /qn`, and can add a user to the OpenVPN administrators group.
   It downloads nothing. Tested with Pester in CI.
+* Opt-in bundled runtime: `OPENVPN_FLUTTER_WINDOWS_BUNDLE_RUNTIME=ON` bundles
+  the official OpenVPN 2.7.8 `openvpn.exe` and its DLLs of the target
+  architecture, obtained at build time from the SHA-256-pinned MSI and
+  checked (Authenticode "OpenVPN Inc.", PE machine, version), with
+  OpenVPN's license. A local MSI or folder serves offline builds. Off by
+  default: nothing changes for apps that do not opt in.
+* `configure(allowDirectMode: true)` now starts the bundled `openvpn.exe`
+  directly when the app runs elevated; otherwise the Interactive Service
+  still starts the system's `openvpn.exe`.
+* `diagnostics()`: `bundledOpenvpnPath`, `bundledOpenvpnVersion`,
+  `launchMode`.
 
 ## 2.0.0-dev.1
 

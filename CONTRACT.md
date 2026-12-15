@@ -323,6 +323,30 @@ service's exit message ("OpenVPN exited with error: exit code = 1") when
 | `openvpn.exe` exits at once (bad configuration) | `true` | `connecting`, `error`, `disconnected` | the service's exit message |
 | `disconnect` | `true` | … `disconnecting`, `exiting`, `disconnected` | `null` |
 
+### Bundled runtime and direct mode
+
+Without the opt-in bundled runtime (README, "Bundled runtime (opt-in)"),
+nothing above changes. With it, the app's folder also holds the official
+`openvpn.exe` 2.7.8 of its architecture, and one more case exists:
+
+| `allowDirectMode` | bundled `openvpn.exe` | app elevated | Who starts `openvpn.exe` (`launchMode`) |
+|---|---|---|---|
+| `false` (default) | any | any | the Interactive Service, with the system's `openvpn.exe` (`service`) |
+| `true` | no | any | the Interactive Service (`service`) |
+| `true` | yes | no | the Interactive Service (`service`) |
+| `true` | yes | yes | the plugin, with the bundled `openvpn.exe` (`direct`) |
+
+In direct mode (`windows/direct_launcher.{h,cpp}`), `connect` writes the same
+files and starts the bundled `openvpn.exe` with the same options and working
+folder, in a job object that stops it when the app exits. There is no
+service check, so `openvpn_not_installed`, `openvpn_service_unavailable` and
+`openvpn_not_authorized` do not occur; a failed `CreateProcess` gives
+`start_failed`. A non-zero exit of `openvpn.exe` gives the same message as the
+service ("OpenVPN exited with error: exit code = N"). `disconnect`,
+`expire_at`, stages, `status` and `last_error` are the same, and
+`TerminateProcess` is always allowed (the plugin created the process). The
+drivers must still be installed by the official installer.
+
 ## Error codes
 
 `PlatformException` codes of `vpncontrol` on Windows:
