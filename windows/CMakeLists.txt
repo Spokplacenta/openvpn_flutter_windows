@@ -40,6 +40,8 @@ list(APPEND PLUGIN_SOURCES
   "private_files.h"
   "tcp_socket.cpp"
   "tcp_socket.h"
+  "vpn_session.cpp"
+  "vpn_session.h"
 )
 
 # Win32 libraries beyond the MSVC defaults (advapi32 for the registry and the
@@ -116,6 +118,7 @@ add_executable(${TEST_RUNNER}
   test/management_protocol_test.cpp
   test/management_state_test.cpp
   test/openvpn_flutter_windows_plugin_test.cpp
+  test/vpn_session_test.cpp
   ${PLUGIN_SOURCES}
 )
 apply_standard_settings(${TEST_RUNNER})
