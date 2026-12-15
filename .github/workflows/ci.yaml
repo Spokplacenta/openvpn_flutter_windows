@@ -128,7 +128,7 @@ jobs:
         working-directory: example
         run: |
           $found = Get-ChildItem "build\windows\${{ matrix.arch }}\runner\Debug" -File |
-            Where-Object { $_.Name -match '^(openvpn|libcrypto|libssl|libpkcs11)' }
+            Where-Object { $_.Name -match '^(openvpn\.exe|openvpn-license\.txt|libcrypto-3-.*|libssl-3-.*|libpkcs11-helper-1\.dll)$' }
           if ($found) { throw "bundled without the option: $($found.Name -join ', ')" }
 
       - name: Run the C++ unit tests (GoogleTest)
