@@ -72,6 +72,9 @@ void main() {
         'dco_available': null,
         'tap_available': null,
         'active_driver': null,
+        'bundled_openvpn_path': null,
+        'bundled_openvpn_version': null,
+        'launch_mode': 'service',
         'future_key': 42,
       };
 
@@ -92,7 +95,27 @@ void main() {
       expect(diagnostics.dcoAvailable, isNull);
       expect(diagnostics.tapAvailable, isNull);
       expect(diagnostics.activeDriver, isNull);
+      expect(diagnostics.bundledOpenvpnPath, isNull);
+      expect(diagnostics.bundledOpenvpnVersion, isNull);
+      expect(diagnostics.launchMode, 'service');
       expect(diagnostics.raw['future_key'], 42);
+    });
+
+    test('reads the bundled runtime', () async {
+      reply = <String, Object?>{
+        'openvpn_installed': true,
+        'service_installed': true,
+        'service_running': true,
+        'bundled_openvpn_path': r'C:\Apps\Demo\openvpn.exe',
+        'bundled_openvpn_version': '2.7.8',
+        'launch_mode': 'direct',
+      };
+
+      final diagnostics = await OpenVpnFlutterWindows.diagnostics();
+
+      expect(diagnostics.bundledOpenvpnPath, r'C:\Apps\Demo\openvpn.exe');
+      expect(diagnostics.bundledOpenvpnVersion, '2.7.8');
+      expect(diagnostics.launchMode, 'direct');
     });
 
     test('without OpenVPN', () async {

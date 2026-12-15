@@ -24,9 +24,15 @@ abstract final class OpenVpnFlutterWindows {
   /// * [preferDco]: try the ovpn-dco driver before TAP (default `true`).
   ///   Stored, not used yet: OpenVPN picks its driver as the configuration
   ///   says.
-  /// * [allowDirectMode]: start `openvpn.exe` directly when the app already
-  ///   runs elevated, without the Interactive Service (default `false`).
-  ///   Stored, not used yet: the Interactive Service always starts it.
+  /// * [allowDirectMode]: start `openvpn.exe` directly, without the
+  ///   Interactive Service (default `false`). Used only when the app was
+  ///   built with the bundled runtime (`OPENVPN_FLUTTER_WINDOWS_BUNDLE_RUNTIME`)
+  ///   **and** runs elevated (as administrator): without the service,
+  ///   `openvpn.exe` sets up the adapter, routes and DNS itself, which needs
+  ///   administrator rights. Otherwise the Interactive Service starts the
+  ///   system's `openvpn.exe`, as without this option. The drivers still come
+  ///   from the official OpenVPN installer. Used by the next `connect`; see
+  ///   [WindowsDiagnostics.launchMode].
   static Future<void> configure({
     String? dataDir,
     bool? preferDco,
