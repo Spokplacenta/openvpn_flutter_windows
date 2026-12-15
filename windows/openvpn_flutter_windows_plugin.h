@@ -9,10 +9,14 @@
 #include <flutter/plugin_registrar_windows.h>
 
 #include <deque>
+#include <functional>
 #include <memory>
 #include <string>
+#include <thread>
 
+#include "management_client.h"
 #include "platform_dispatcher.h"
+#include "vpn_session.h"
 
 namespace openvpn_flutter_windows {
 
@@ -34,6 +38,9 @@ struct PluginSettings {
   bool prefer_dco = true;
   bool allow_direct_mode = false;
 };
+
+// The `status` answer: `connected_on` (ms or null), `byte_in`, `byte_out`.
+flutter::EncodableValue StatusValue(const ManagementStatus& status);
 
 class OpenvpnFlutterWindowsPlugin : public flutter::Plugin {
  public:
@@ -67,7 +74,20 @@ class OpenvpnFlutterWindowsPlugin : public flutter::Plugin {
 
   const PluginSettings& settings() const { return settings_; }
 
+  // Tests replace the Interactive Service and the deadlines.
+  using LauncherFactory = std::function<std::unique_ptr<OpenvpnLauncher>()>;
+  void SetLauncherFactoryForTesting(LauncherFactory factory) {
+    launcher_factory_ = std::move(factory);
+  }
+  void SetSessionTimingsForTesting(SessionTimings timings) {
+    session_timings_ = timings;
+  }
+
  private:
+  void Connect(const flutter::EncodableValue* arguments,
+               std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                   result);
+
   // Platform thread only.
   void SetStage(std::string stage);
   void AddLog(std::string level, std::string message);
@@ -89,6 +109,16 @@ class OpenvpnFlutterWindowsPlugin : public flutter::Plugin {
   // The last kMaxLogs lines, as `{time, level, message}` maps.
   std::deque<flutter::EncodableValue> logs_;
   PluginSettings settings_;
+
+  LauncherFactory launcher_factory_;
+  SessionTimings session_timings_;
+  // The current or last connection. Platform thread only, like
+  // connect_thread_ and connecting_.
+  std::unique_ptr<VpnSession> session_;
+  // Starts session_ (and stops the previous one) without blocking the
+  // platform thread.
+  std::thread connect_thread_;
+  bool connecting_ = false;
 };
 
 }  // namespace openvpn_flutter_windows
