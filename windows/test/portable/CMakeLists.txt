@@ -39,6 +39,7 @@ add_executable(portable_tests
   "${PLUGIN_DIR}/private_files.h"
   "${PLUGIN_DIR}/tcp_socket.cpp"
   "${PLUGIN_DIR}/tcp_socket.h"
+  "${PLUGIN_DIR}/test/fake_management_server.h"
   "${PLUGIN_DIR}/test/interactive_service_protocol_test.cpp"
   "${PLUGIN_DIR}/test/json_value.h"
   "${PLUGIN_DIR}/test/management_client_test.cpp"

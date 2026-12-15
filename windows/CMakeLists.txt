@@ -109,6 +109,7 @@ FetchContent_MakeAvailable(googletest)
 # directly into the test binary rather than using the DLL.
 add_executable(${TEST_RUNNER}
   test/interactive_service_protocol_test.cpp
+  test/fake_management_server.h
   test/interactive_service_test.cpp
   test/json_value.h
   test/management_client_test.cpp
