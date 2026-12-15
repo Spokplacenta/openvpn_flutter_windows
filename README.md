@@ -47,8 +47,10 @@ dependencies:
   openvpn_flutter_windows: ^2.0.0
 ```
 
-Use `OpenVPN` from `openvpn_flutter` as on the other platforms. The Windows
-extras live in this package:
+Use `OpenVPN` from `openvpn_flutter` as on the other platforms. What the
+plugin answers on its channels (methods, `status` and log shapes, stages,
+ignored arguments, error codes) is written down in [CONTRACT.md](CONTRACT.md).
+The Windows extras live in this package:
 
 ```dart
 import 'package:openvpn_flutter_windows/openvpn_flutter_windows.dart';
