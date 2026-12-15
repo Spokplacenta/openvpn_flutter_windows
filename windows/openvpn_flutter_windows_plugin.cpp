@@ -92,10 +92,10 @@ std::optional<ServiceError> ReadConnectArguments(
   const auto expire_at = map->find(EncodableValue("expire_at"));
   if (expire_at != map->end() && !expire_at->second.IsNull()) {
     int64_t value = 0;
-    if (const auto* small = std::get_if<int32_t>(&expire_at->second)) {
-      value = *small;
-    } else if (const auto* large = std::get_if<int64_t>(&expire_at->second)) {
-      value = *large;
+    if (const auto* int32 = std::get_if<int32_t>(&expire_at->second)) {
+      value = *int32;
+    } else if (const auto* int64 = std::get_if<int64_t>(&expire_at->second)) {
+      value = *int64;
     } else {
       return ServiceError{kErrorInvalidArgument,
                           "expire_at must be an int (ms since the epoch)"};
