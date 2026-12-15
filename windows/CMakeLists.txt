@@ -18,6 +18,10 @@ set(PLUGIN_NAME "openvpn_flutter_windows_plugin")
 
 # Any new source files that you add to the plugin should be added here.
 list(APPEND PLUGIN_SOURCES
+  "interactive_service.cpp"
+  "interactive_service.h"
+  "interactive_service_protocol.cpp"
+  "interactive_service_protocol.h"
   "management_state.cpp"
   "management_state.h"
   "openvpn_flutter_windows_plugin.cpp"
@@ -93,6 +97,8 @@ FetchContent_MakeAvailable(googletest)
 # The plugin's C API is not very useful for unit testing, so build the sources
 # directly into the test binary rather than using the DLL.
 add_executable(${TEST_RUNNER}
+  test/interactive_service_protocol_test.cpp
+  test/interactive_service_test.cpp
   test/json_value.h
   test/management_state_test.cpp
   test/openvpn_flutter_windows_plugin_test.cpp
