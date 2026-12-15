@@ -1,12 +1,15 @@
 name: openvpn_flutter_windows
-description: Windows implementation of openvpn_flutter, driving the official OpenVPN 2.7 Interactive Service (ovpn-dco/TAP).
+description: Windows implementation of openvpn_flutter 2.x. Drives the official OpenVPN 2.7 Interactive Service, so apps connect as a standard user. x64 and ARM64.
 version: 2.0.0-dev.1
 repository: https://github.com/Spokplacenta/openvpn_flutter_windows
 issue_tracker: https://github.com/Spokplacenta/openvpn_flutter_windows/issues
+documentation: https://github.com/Spokplacenta/openvpn_flutter_windows#readme
 topics:
   - vpn
   - openvpn
   - windows
+  - networking
+  - security
 
 environment:
   sdk: ">=3.0.0 <4.0.0"

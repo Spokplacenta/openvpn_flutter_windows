@@ -7,7 +7,9 @@ import 'windows_diagnostics.dart';
 /// Windows-only settings and diagnostics of the OpenVPN plugin.
 ///
 /// Connecting, disconnecting and following the stages stay on `OpenVPN` from
-/// `openvpn_flutter`.
+/// `openvpn_flutter`; this class is optional. Both methods use the package's
+/// own channel, [OpenVpnFlutterWindowsChannels.control], and only work in a
+/// Windows build.
 abstract final class OpenVpnFlutterWindows {
   /// The package's own channel; exposed so tests can mock it.
   @visibleForTesting
@@ -16,7 +18,10 @@ abstract final class OpenVpnFlutterWindows {
 
   /// Sets the Windows-only options. Call it before `OpenVPN.initialize`.
   ///
-  /// Only the given values change:
+  /// Only the given values change; the others keep their current value. An
+  /// unknown option or a wrong type fails with a `PlatformException` whose
+  /// code is `invalid_argument`.
+  ///
   /// * [dataDir]: folder for the plugin's files (the configuration and the
   ///   management password of the running connection, deleted when it
   ///   ends). Defaults to `%LOCALAPPDATA%\<name of the app's executable>\
@@ -30,8 +35,11 @@ abstract final class OpenVpnFlutterWindows {
   ///   **and** runs elevated (as administrator): without the service,
   ///   `openvpn.exe` sets up the adapter, routes and DNS itself, which needs
   ///   administrator rights. Otherwise the Interactive Service starts the
-  ///   system's `openvpn.exe`, as without this option. The drivers still come
-  ///   from the official OpenVPN installer. Used by the next `connect`; see
+  ///   system's `openvpn.exe`, as without this option: the Interactive
+  ///   Service never uses the bundled `openvpn.exe`, so an app that runs as
+  ///   a standard user still needs the official installer, the service and
+  ///   the "OpenVPN Administrators" group. The drivers always come from the
+  ///   official OpenVPN installer. Used by the next `connect`; see
   ///   [WindowsDiagnostics.launchMode].
   static Future<void> configure({
     String? dataDir,
@@ -46,7 +54,9 @@ abstract final class OpenVpnFlutterWindows {
   }
 
   /// Reports what the plugin finds on this machine: the installed OpenVPN,
-  /// its Interactive Service and the drivers.
+  /// its Interactive Service, whether the current user may use it, the
+  /// bundled runtime and the launch mode. It only reads (registry, file
+  /// versions, service manager, the user's token) and changes nothing.
   static Future<WindowsDiagnostics> diagnostics() async {
     final value = await channel.invokeMethod<Object?>('diagnostics');
     return WindowsDiagnostics.fromMap(

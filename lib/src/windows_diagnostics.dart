@@ -1,8 +1,12 @@
 /// What the plugin finds on the machine, as reported by
 /// `OpenVpnFlutterWindows.diagnostics()`.
 ///
-/// Values the plugin cannot determine (yet) are `null`.
+/// Values the plugin cannot determine (yet) are `null`. Reading them changes
+/// nothing on the machine. The README's "Diagnostics" section lists the key
+/// of each field in [raw].
 class WindowsDiagnostics {
+  /// Creates diagnostics from known values; apps get them from
+  /// `OpenVpnFlutterWindows.diagnostics()`, and tests may build their own.
   const WindowsDiagnostics({
     required this.openvpnInstalled,
     this.installDir,
@@ -61,7 +65,8 @@ class WindowsDiagnostics {
     );
   }
 
-  /// Whether `HKLM\SOFTWARE\OpenVPN` exists (official installer).
+  /// Whether `HKLM\SOFTWARE\OpenVPN` exists (official installer, 64-bit
+  /// registry view).
   final bool openvpnInstalled;
 
   /// Installation folder (default value of `HKLM\SOFTWARE\OpenVPN`).
@@ -74,7 +79,8 @@ class WindowsDiagnostics {
   /// (`config_dir`).
   final String? configDir;
 
-  /// Product version of [exePath], e.g. `2.7.5`.
+  /// Product version of [exePath], e.g. `2.7.8`. The plugin does not check
+  /// it; only OpenVPN 2.7.x is targeted.
   final String? openvpnVersion;
 
   /// Group whose members may use any option and configuration location
@@ -97,13 +103,16 @@ class WindowsDiagnostics {
   /// Service start type: `auto`, `manual`, `disabled`…
   final String? serviceStartType;
 
-  /// Whether an ovpn-dco adapter is available.
+  /// Whether an ovpn-dco adapter is available. Not detected yet: always
+  /// `null` in this version.
   final bool? dcoAvailable;
 
-  /// Whether a TAP-Windows6 adapter is available.
+  /// Whether a TAP-Windows6 adapter is available. Not detected yet: always
+  /// `null` in this version.
   final bool? tapAvailable;
 
-  /// Driver of the current connection (`ovpn-dco` or `tap-windows6`).
+  /// Driver of the current connection (`ovpn-dco` or `tap-windows6`). Not
+  /// detected yet: always `null` in this version.
   final String? activeDriver;
 
   /// The `openvpn.exe` bundled with the app, next to its executable, when
