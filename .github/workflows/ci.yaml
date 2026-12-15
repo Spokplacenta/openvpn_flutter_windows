@@ -125,3 +125,49 @@ jobs:
         working-directory: example
         run: |
           & .\build\windows\${{ matrix.arch }}\plugins\openvpn_flutter_windows\Debug\openvpn_flutter_windows_test.exe
+
+  install-helper:
+    name: Install helper (Pester, Windows PowerShell 5.1 and PowerShell 7)
+    runs-on: windows-2022
+    timeout-minutes: 15
+    env:
+      # Pester from the PowerShell Gallery, pinned by the SHA-256 of its
+      # package. Nothing is installed: msiexec and the group are mocked.
+      PESTER_VERSION: 5.7.1
+      PESTER_SHA256: 4a27904c6814a5fbe4758f8e49861f6a1994aee77b71165a5c43c0371ba6c580
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download Pester ${{ env.PESTER_VERSION }}
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'Pester.zip'
+          Invoke-WebRequest -Uri "https://www.powershellgallery.com/api/v2/package/Pester/$env:PESTER_VERSION" -OutFile $zip
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
+          "Pester package SHA-256: $hash"
+          if ($hash -ne $env:PESTER_SHA256) { throw "expected $env:PESTER_SHA256" }
+          Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'Pester')
+
+      - name: Pester on Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $PSVersionTable.PSVersion.ToString()
+          Import-Module (Join-Path $env:RUNNER_TEMP 'Pester\Pester.psd1') -Force
+          $config = New-PesterConfiguration
+          $config.Run.Path = 'tool/test'
+          $config.Run.Exit = $true
+          $config.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $config
+
+      - name: Pester on PowerShell 7
+        shell: pwsh
+        run: |
+          $PSVersionTable.PSVersion.ToString()
+          Import-Module (Join-Path $env:RUNNER_TEMP 'Pester\Pester.psd1') -Force
+          $config = New-PesterConfiguration
+          $config.Run.Path = 'tool/test'
+          $config.Run.Exit = $true
+          $config.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $config
