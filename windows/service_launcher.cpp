@@ -19,11 +19,20 @@ constexpr DWORD kTerminateWaitMs = 2000;
 // "<system text> (<code>)", in English when the system has it.
 std::string Win32ErrorText(DWORD code) {
   wchar_t* buffer = nullptr;
-  const DWORD size = ::FormatMessageW(
-      FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM |
-          FORMAT_MESSAGE_IGNORE_INSERTS,
-      nullptr, code, MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US),
-      reinterpret_cast<wchar_t*>(&buffer), 0, nullptr);
+  DWORD size = 0;
+  // English first; any language the system has otherwise.
+  for (const DWORD language :
+       {static_cast<DWORD>(MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US)),
+        DWORD{0}}) {
+    size = ::FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER |
+                                FORMAT_MESSAGE_FROM_SYSTEM |
+                                FORMAT_MESSAGE_IGNORE_INSERTS,
+                            nullptr, code, language,
+                            reinterpret_cast<wchar_t*>(&buffer), 0, nullptr);
+    if (size > 0) {
+      break;
+    }
+  }
   std::wstring text;
   if (size > 0 && buffer != nullptr) {
     text.assign(buffer, size);
