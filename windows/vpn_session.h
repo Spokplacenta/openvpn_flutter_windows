@@ -77,6 +77,11 @@ class OpenvpnLauncher {
 
   // The process is gone: stop watching it. No callback after it returns.
   virtual void Close() {}
+
+  // Who reports the exit, as the log line about it says.
+  virtual const char* exit_reporter() const {
+    return "OpenVPN Interactive Service";
+  }
 };
 
 struct SessionTimings {

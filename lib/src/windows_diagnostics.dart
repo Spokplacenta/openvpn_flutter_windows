@@ -18,6 +18,9 @@ class WindowsDiagnostics {
     this.dcoAvailable,
     this.tapAvailable,
     this.activeDriver,
+    this.bundledOpenvpnPath,
+    this.bundledOpenvpnVersion,
+    this.launchMode,
     this.raw = const <String, Object?>{},
   });
 
@@ -48,6 +51,9 @@ class WindowsDiagnostics {
       dcoAvailable: flag('dco_available'),
       tapAvailable: flag('tap_available'),
       activeDriver: string('active_driver'),
+      bundledOpenvpnPath: string('bundled_openvpn_path'),
+      bundledOpenvpnVersion: string('bundled_openvpn_version'),
+      launchMode: string('launch_mode'),
       raw: <String, Object?>{
         for (final entry in map.entries)
           if (entry.key is String) entry.key as String: entry.value,
@@ -99,6 +105,20 @@ class WindowsDiagnostics {
 
   /// Driver of the current connection (`ovpn-dco` or `tap-windows6`).
   final String? activeDriver;
+
+  /// The `openvpn.exe` bundled with the app, next to its executable, when
+  /// it was built with `OPENVPN_FLUTTER_WINDOWS_BUNDLE_RUNTIME=ON` (README,
+  /// "Bundled runtime (opt-in)"); `null` otherwise.
+  final String? bundledOpenvpnPath;
+
+  /// Product version of [bundledOpenvpnPath], e.g. `2.7.8`.
+  final String? bundledOpenvpnVersion;
+
+  /// Who would start `openvpn.exe` for a `connect` now: `service` (the
+  /// Interactive Service, with the system's [exePath]) or `direct` (the app
+  /// itself, with [bundledOpenvpnPath]: only with the bundled runtime,
+  /// `allowDirectMode` and an elevated app).
+  final String? launchMode;
 
   /// Every value sent by the native side.
   final Map<String, Object?> raw;

@@ -27,6 +27,7 @@ FetchContent_MakeAvailable(googletest)
 add_executable(portable_tests
   "${PLUGIN_DIR}/interactive_service_protocol.cpp"
   "${PLUGIN_DIR}/interactive_service_protocol.h"
+  "${PLUGIN_DIR}/launch_mode.h"
   "${PLUGIN_DIR}/management_client.cpp"
   "${PLUGIN_DIR}/management_client.h"
   "${PLUGIN_DIR}/management_password_file.cpp"
@@ -44,6 +45,7 @@ add_executable(portable_tests
   "${PLUGIN_DIR}/test/fake_management_server.h"
   "${PLUGIN_DIR}/test/interactive_service_protocol_test.cpp"
   "${PLUGIN_DIR}/test/json_value.h"
+  "${PLUGIN_DIR}/test/launch_mode_test.cpp"
   "${PLUGIN_DIR}/test/management_client_test.cpp"
   "${PLUGIN_DIR}/test/management_protocol_test.cpp"
   "${PLUGIN_DIR}/test/management_state_test.cpp"

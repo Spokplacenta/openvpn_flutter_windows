@@ -15,7 +15,9 @@ with the ovpn-dco or TAP-Windows6 driver.
 
 - No binaries in the package, no Flutter assets, no download at run time and
   no driver installation: the plugin uses the OpenVPN that the app's
-  installer put on the machine, found through `HKLM\SOFTWARE\OpenVPN`.
+  installer put on the machine, found through `HKLM\SOFTWARE\OpenVPN`. An
+  app may opt in to bundling the official `openvpn.exe` at build time; see
+  [Bundled runtime (opt-in)](#bundled-runtime-opt-in).
 - `openvpn.exe` is started through the Interactive Service, so the app runs
   as a standard user; the service performs the privileged network changes.
 - Stages, traffic and logs come from OpenVPN's management interface and are
@@ -149,9 +151,11 @@ if (!diagnostics.openvpnInstalled || !diagnostics.serviceRunning) {
 
 `diagnostics()` reports the OpenVPN installation (`exePath`, `configDir`,
 `openvpnVersion`), the Interactive Service (`serviceInstalled`,
-`serviceRunning`, `serviceState`) and whether the user may use any
-configuration location (`userAuthorized`). Driver fields are `null` until
-they are implemented.
+`serviceRunning`, `serviceState`), whether the user may use any
+configuration location (`userAuthorized`), the bundled runtime if any
+(`bundledOpenvpnPath`, `bundledOpenvpnVersion`) and who would start
+`openvpn.exe` (`launchMode`: `service` or `direct`). Driver fields are `null`
+until they are implemented.
 
 Connecting is the same as on the other platforms:
 
@@ -182,8 +186,9 @@ await vpn.disconnect(); // `disconnected` within about 7 s.
 | `status` | `connected_on` (ms) and `byte_in`/`byte_out` from `>BYTECOUNT`, every second |
 | `logs`, `vpnlog`, `last_error` | OpenVPN's log (last 1,000 lines) with secrets replaced by `***`; why the last connection failed |
 | `configure(dataDir:)` | used; default `%LOCALAPPDATA%\<exe name>\openvpn_flutter` |
-| `configure(preferDco:, allowDirectMode:)` | stored, **not used yet**: OpenVPN picks its driver as the configuration says, and `openvpn.exe` is always started by the service |
-| `diagnostics` | registry, file version, service state, group membership |
+| `configure(preferDco:)` | stored, **not used yet**: OpenVPN picks its driver as the configuration says |
+| `configure(allowDirectMode:)` | used only with the [bundled runtime](#bundled-runtime-opt-in) in an app that runs elevated; otherwise the service starts `openvpn.exe` |
+| `diagnostics` | registry, file version, service state, group membership, bundled runtime, launch mode |
 | ignored, as on Darwin | `name`, `bypass_packages`, `allowed_packages` (no per-app VPN on Windows), `cert_is_required` |
 | not supported | static challenges (`static-challenge`), HTTP proxy credentials; a connection that survives the app |
 
@@ -191,6 +196,101 @@ await vpn.disconnect(); // `disconnected` within about 7 s.
 the data folder, readable by the current user only, and deleted when the
 connection ends. The details, and what each failure gives, are in
 [CONTRACT.md](CONTRACT.md#connection-on-windows).
+
+## Bundled runtime (opt-in)
+
+Off by default. When an app turns it on, its build bundles the **official
+OpenVPN 2.7.8 runtime of the target architecture only** next to its
+executable: `openvpn.exe`, `libcrypto-3-<arch>.dll`, `libssl-3-<arch>.dll`,
+`libpkcs11-helper-1.dll` and OpenVPN's license as `openvpn-license.txt`
+(x64 or ARM64, never both). Nothing is downloaded when the app runs.
+
+```cmake
+# The app's windows/CMakeLists.txt, before include(flutter/generated_plugins.cmake):
+set(OPENVPN_FLUTTER_WINDOWS_BUNDLE_RUNTIME ON)
+```
+
+The same names also work as environment variables of the build
+(`OPENVPN_FLUTTER_WINDOWS_BUNDLE_RUNTIME=ON`).
+
+**At build time** (`windows/cmake/openvpn_runtime.cmake`, when CMake
+configures the app):
+
+1. `OpenVPN-2.7.8-I002-amd64.msi` or `-arm64.msi` is downloaded from
+   `https://swupdate.openvpn.org/community/releases/` and must match its
+   pinned SHA-256 (the same MSIs and pins as
+   [`tool/Install-OpenVpn.ps1`](#installing-openvpn)):
+
+   | MSI | SHA-256 |
+   |---|---|
+   | `OpenVPN-2.7.8-I002-amd64.msi` | `33104dd02c48cba172612882b1af6276422b1b4340d4c9c84dd2afb4b356fe9f` |
+   | `OpenVPN-2.7.8-I002-arm64.msi` | `abbbc6337d5770639154c9baa8673640a005a0ec829856c2565fd5d84481f12f` |
+
+2. It is unpacked by an administrative install (`msiexec /a`): this only
+   extracts files in the build folder; no service, driver or registry entry
+   is installed on the build machine.
+3. The MSI and the four binaries must have a valid Authenticode signature by
+   "OpenVPN Inc.", the PE machine of the target (`0x8664` or `0xAA64`), and
+   `openvpn.exe` must be version 2.7.8. Any failure stops the build.
+
+Offline builds: set `OPENVPN_FLUTTER_WINDOWS_RUNTIME_MSI` to a local copy of
+the same MSI (same SHA-256 check), or `OPENVPN_FLUTTER_WINDOWS_RUNTIME_DIR` to
+a folder that already holds the four files, such as `bin` of an OpenVPN
+2.7.8 installation of the same architecture (signature, architecture and
+version are still checked; there is no SHA-256 to compare). Use absolute
+paths. CI builds the example with the option for x64 and ARM64 and checks the
+bundled files, and that an altered MSI, an altered `openvpn.exe` and an
+`openvpn.exe` of the other architecture are refused.
+
+**What it changes, and what it does not:**
+
+- **The Interactive Service never uses the bundled `openvpn.exe`.** The
+  service only starts the `openvpn.exe` of the OpenVPN installation (its
+  `exe_path` in `HKLM\SOFTWARE\OpenVPN`). In the default mode, for an app
+  that runs as a standard user, the bundled runtime is therefore not used at
+  all, and every [requirement](#requirements) stays.
+- **Direct mode** is where it is used: with
+  `OpenVpnFlutterWindows.configure(allowDirectMode: true)` **and** an app
+  that runs **elevated** (as administrator, for example with a
+  `requireAdministrator` manifest), `connect` starts the bundled `openvpn.exe`
+  itself, without the Interactive Service and without the "OpenVPN
+  Administrators" group. Elevation is required: without the service,
+  `openvpn.exe` sets up the adapter, routes and DNS itself. It then runs with
+  the app's full rights, without the service's checks on options, so any
+  script of the configuration (`up`, `down`…) runs as administrator too. It
+  is stopped like in the service mode (`signal SIGTERM`, then
+  `TerminateProcess`), and also when the app exits or crashes (job object).
+  `diagnostics().launchMode` tells which mode the next `connect` uses.
+- **The drivers are not bundled.** The ovpn-dco and TAP-Windows6 drivers
+  (and the service) still come from the official OpenVPN installer, run by
+  the app's installer; without a driver, `openvpn.exe` cannot open a tunnel
+  in either mode. Keep the installed OpenVPN at a compatible 2.7.x version.
+- **Updates.** The bundled version is fixed by this package (2.7.8, pinned
+  hashes). An OpenVPN security release means a new version of this package
+  and a rebuild of the app.
+- Not bundled: the Visual C++ runtime (`vcruntime140.dll`), which the app
+  already needs; OpenSSL's `legacy` provider; `openvpnserv.exe`, `tapctl.exe`
+  and the GUI. The DLL names are OpenVPN's: another plugin that bundles DLLs
+  with the same names (`libcrypto-3-x64.dll`…) would overwrite them or be
+  overwritten.
+- Building needs Windows PowerShell and `msiexec` (always present). CI runs
+  as administrator; `msiexec /a` as a standard user has not been tried on a
+  developer machine (use `OPENVPN_FLUTTER_WINDOWS_RUNTIME_DIR` if it is
+  refused). Very deep build folders may exceed Windows' path limit during
+  the extraction.
+
+**License of the bundled binaries.** `openvpn.exe` is OpenVPN, under the
+**GPL-2.0** with linking exceptions for OpenSSL and Apache-2.0 libraries;
+OpenSSL 3 (`libcrypto`, `libssl`) is under the Apache-2.0 and
+pkcs11-helper under a BSD or GPL-2.0 license; "OpenVPN" is a trademark of
+OpenVPN Inc. They are separate programs that the plugin starts as a process,
+not linked to it. An app that ships them redistributes them and must meet
+those licenses, in particular for the GPL-2.0: keep `openvpn-license.txt`
+with the app, and give the **corresponding source code** with it or a
+written offer for it (GPL-2.0 section 3), for example the OpenVPN 2.7.8
+source (`https://swupdate.openvpn.org/community/releases/openvpn-2.7.8.tar.gz`,
+tag `v2.7.8` of `github.com/OpenVPN/openvpn`) and the sources of the
+bundled libraries. This is a summary, not legal advice.
 
 ## Example
 
@@ -235,4 +335,5 @@ Invoke-Pester -Path tool/test -Output Detailed
 ## License
 
 GPL-3.0, like `openvpn_flutter`. OpenVPN itself is not distributed with this
-package.
+package; with the opt-in [bundled runtime](#bundled-runtime-opt-in), the app's
+build fetches it, under its own licenses.

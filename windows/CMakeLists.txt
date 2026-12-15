@@ -18,10 +18,13 @@ set(PLUGIN_NAME "openvpn_flutter_windows_plugin")
 
 # Any new source files that you add to the plugin should be added here.
 list(APPEND PLUGIN_SOURCES
+  "direct_launcher.cpp"
+  "direct_launcher.h"
   "interactive_service.cpp"
   "interactive_service.h"
   "interactive_service_protocol.cpp"
   "interactive_service_protocol.h"
+  "launch_mode.h"
   "management_client.cpp"
   "management_client.h"
   "management_password_file.cpp"
@@ -81,10 +84,29 @@ target_link_libraries(${PLUGIN_NAME} PRIVATE flutter flutter_wrapper_plugin
   ${PLUGIN_SYSTEM_LIBRARIES})
 
 # List of absolute paths to libraries that should be bundled with the plugin.
-# Empty: the package uses the system's official OpenVPN installation and
-# ships no binary.
+# By default empty: the package uses the system's official OpenVPN
+# installation and ships no binary. An app may opt in to bundling the
+# official OpenVPN runtime of its target architecture (cmake/
+# openvpn_runtime.cmake, README "Bundled runtime (opt-in)"): set
+# OPENVPN_FLUTTER_WINDOWS_BUNDLE_RUNTIME to ON in its windows/CMakeLists.txt,
+# before including flutter/generated_plugins.cmake, or in the environment.
+if(NOT DEFINED OPENVPN_FLUTTER_WINDOWS_BUNDLE_RUNTIME AND
+   DEFINED ENV{OPENVPN_FLUTTER_WINDOWS_BUNDLE_RUNTIME})
+  set(OPENVPN_FLUTTER_WINDOWS_BUNDLE_RUNTIME
+    "$ENV{OPENVPN_FLUTTER_WINDOWS_BUNDLE_RUNTIME}")
+endif()
+option(OPENVPN_FLUTTER_WINDOWS_BUNDLE_RUNTIME
+  "Bundle the official OpenVPN runtime (openvpn.exe and its DLLs)" OFF)
+set(OPENVPN_FLUTTER_WINDOWS_RUNTIME_FILES "")
+if(OPENVPN_FLUTTER_WINDOWS_BUNDLE_RUNTIME)
+  include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/openvpn_runtime.cmake")
+  openvpn_flutter_windows_bundled_runtime(OPENVPN_FLUTTER_WINDOWS_RUNTIME_FILES)
+  # The plugin then looks for openvpn.exe next to its own DLL.
+  target_compile_definitions(${PLUGIN_NAME} PRIVATE
+    OPENVPN_FLUTTER_WINDOWS_BUNDLED_RUNTIME=1)
+endif()
 set(openvpn_flutter_windows_bundled_libraries
-  ""
+  "${OPENVPN_FLUTTER_WINDOWS_RUNTIME_FILES}"
   PARENT_SCOPE
 )
 
@@ -114,10 +136,12 @@ FetchContent_MakeAvailable(googletest)
 # The plugin's C API is not very useful for unit testing, so build the sources
 # directly into the test binary rather than using the DLL.
 add_executable(${TEST_RUNNER}
+  test/direct_launcher_test.cpp
   test/interactive_service_protocol_test.cpp
   test/fake_management_server.h
   test/interactive_service_test.cpp
   test/json_value.h
+  test/launch_mode_test.cpp
   test/management_client_test.cpp
   test/management_protocol_test.cpp
   test/management_state_test.cpp
@@ -131,6 +155,10 @@ target_include_directories(${TEST_RUNNER} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 # The reference cases shared with the Dart tests (see CONTRACT.md).
 target_compile_definitions(${TEST_RUNNER} PRIVATE
   CONTRACT_CASES_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../test/fixtures/contract_cases.json")
+if(OPENVPN_FLUTTER_WINDOWS_BUNDLE_RUNTIME)
+  target_compile_definitions(${TEST_RUNNER} PRIVATE
+    OPENVPN_FLUTTER_WINDOWS_BUNDLED_RUNTIME=1)
+endif()
 target_link_libraries(${TEST_RUNNER} PRIVATE flutter_wrapper_plugin
   ${PLUGIN_SYSTEM_LIBRARIES})
 target_link_libraries(${TEST_RUNNER} PRIVATE gtest_main gmock)

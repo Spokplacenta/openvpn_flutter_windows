@@ -22,6 +22,9 @@ namespace openvpn_flutter_windows {
 // when %LOCALAPPDATA% cannot be found.
 std::filesystem::path DefaultDataDirectory();
 
+// "<system text> (<code>)", in English when the system has it.
+std::string Win32ErrorText(DWORD code);
+
 // The pipe of the default Interactive Service instance.
 std::wstring DefaultServicePipeName();
 

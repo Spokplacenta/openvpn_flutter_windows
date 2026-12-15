@@ -13,6 +13,8 @@
 #include <variant>
 
 #include "openvpn_installation.h"
+#include "direct_launcher.h"
+#include "launch_mode.h"
 #include "service_launcher.h"
 
 namespace openvpn_flutter_windows {
@@ -114,8 +116,18 @@ EncodableValue StringOrNull(const std::wstring& value) {
   return value.empty() ? EncodableValue() : EncodableValue(Utf8FromWide(value));
 }
 
+// Who would start openvpn.exe for a `connect` now, and with which file.
+LaunchMode CurrentLaunchMode(const PluginSettings& settings,
+                             std::filesystem::path* bundled) {
+  *bundled = BundledOpenvpnPath();
+  return ChooseLaunchMode(settings.allow_direct_mode, !bundled->empty(),
+                          IsProcessElevated());
+}
+
 // Read-only snapshot of the machine; see WindowsDiagnostics in Dart.
-EncodableValue BuildDiagnostics() {
+EncodableValue BuildDiagnostics(const PluginSettings& settings) {
+  std::filesystem::path bundled;
+  const LaunchMode mode = CurrentLaunchMode(settings, &bundled);
   const OpenvpnInstallation installation = DetectOpenvpnInstallation();
   const InteractiveServiceInfo service = QueryInteractiveService();
   const std::optional<bool> authorized =
@@ -146,6 +158,13 @@ EncodableValue BuildDiagnostics() {
       {EncodableValue("dco_available"), EncodableValue()},
       {EncodableValue("tap_available"), EncodableValue()},
       {EncodableValue("active_driver"), EncodableValue()},
+      // The opt-in bundled runtime (README, "Bundled runtime (opt-in)").
+      {EncodableValue("bundled_openvpn_path"),
+       StringOrNull(bundled.wstring())},
+      {EncodableValue("bundled_openvpn_version"),
+       bundled.empty() ? EncodableValue()
+                       : StringOrNull(FileProductVersion(bundled.wstring()))},
+      {EncodableValue("launch_mode"), EncodableValue(LaunchModeName(mode))},
   });
 }
 
@@ -172,7 +191,14 @@ void OpenvpnFlutterWindowsPlugin::RegisterWithRegistrar(
 
 OpenvpnFlutterWindowsPlugin::OpenvpnFlutterWindowsPlugin(
     flutter::BinaryMessenger* messenger)
-    : launcher_factory_([] { return std::make_unique<ServiceLauncher>(); }) {
+    : launcher_factory_([this]() -> std::unique_ptr<OpenvpnLauncher> {
+        // Called on the platform thread, like configure.
+        std::filesystem::path bundled;
+        if (CurrentLaunchMode(settings_, &bundled) == LaunchMode::kDirect) {
+          return std::make_unique<DirectLauncher>(bundled);
+        }
+        return std::make_unique<ServiceLauncher>();
+      }) {
   if (messenger == nullptr) {
     return;
   }
@@ -359,7 +385,7 @@ void OpenvpnFlutterWindowsPlugin::HandleControlCall(
   const std::string& method = call.method_name();
 
   if (method == "diagnostics") {
-    result->Success(BuildDiagnostics());
+    result->Success(BuildDiagnostics(settings_));
   } else if (method == "configure") {
     const EncodableValue* arguments = call.arguments();
     const auto* map =
