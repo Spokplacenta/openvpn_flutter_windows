@@ -66,9 +66,13 @@ function(_ofw_runtime_arch out_var)
   set(${out_var} "${arch}" PARENT_SCOPE)
 endfunction()
 
+# Windows PowerShell 5.1, always present. PSModulePath is cleared because a
+# build started from PowerShell 7 passes it its own module folders, whose
+# Microsoft.PowerShell.Security (Get-AuthenticodeSignature) 5.1 cannot load.
 function(_ofw_runtime_powershell)
   execute_process(
-    COMMAND powershell.exe -NoLogo -NoProfile -NonInteractive
+    COMMAND "${CMAKE_COMMAND}" -E env --unset=PSModulePath
+      powershell.exe -NoLogo -NoProfile -NonInteractive
       -ExecutionPolicy Bypass -File "${_ofw_runtime_script}" ${ARGN}
     RESULT_VARIABLE result
     OUTPUT_VARIABLE output
