@@ -84,6 +84,10 @@ string, counters as strings, and the optional `packets_in`, `packets_out`,
 side computes the speeds from two successive counters. A `connected_on` of `0`
 is read as `null`.
 
+On Windows, `byte_in` and `byte_out` come from the management interface's
+`>BYTECOUNT:` lines (`bytecount 1`: every second), and `connected_on` is the
+time of the `>STATE:` line that entered `CONNECTED`.
+
 ## `vpnlog` and `logs`
 
 Each log line is a map, sent as one event on `vpnlog` and kept for the
@@ -94,6 +98,17 @@ Each log line is a map, sent as one event on `vpnlog` and kept for the
 | `time` | int (ms since the epoch) | when the line was logged. Must be an int: `VpnLog.fromMap` reads anything else as a date string, then falls back to "now". |
 | `level` | String | `debug`, `verbose`, `info`, `warning` or `error`, in lower case. Any other value, including another case, becomes `info`. Windows uses `debug`, `info`, `warning` and `error`. |
 | `message` | String | the line, in UTF-8 |
+
+On Windows, the lines come from the management interface (`log on all`). The
+flags of a `>LOG:` line give the level: `F` (fatal) and `N` (non-fatal error)
+give `error`, `W` gives `warning`, `D` gives `debug`, `I` gives `info`. An
+`error` line also becomes `last_error`. The plugin adds its own `debug` lines
+for the commands it sends and the notifications it receives.
+
+**No secret reaches the log.** The value of every `username` and `password`
+command is replaced by `***`, and so is every occurrence of the connection
+password, the private key password and the management password in any line,
+as well as the token of an `Auth-Token:` notification.
 
 ## Stages
 
@@ -199,6 +214,27 @@ reports them, so Windows leaves them out.
 asked it to (no `disconnect`, no authentication failure, no `SIGTERM` or
 `SIGINT` exit), the plugin sets `last_error` (by default "The OpenVPN process
 stopped unexpectedly") and sends `error`, then `disconnected`.
+
+### Management interface dialogue
+
+`windows/management_client.{h,cpp}`, on a reader thread, for each
+`openvpn.exe` started with `--management 127.0.0.1 <port> <file>
+--management-hold --management-query-passwords`:
+
+1. The port is a free loopback port chosen by the plugin. The file holds a
+   random management password; it is created in the data folder, readable by
+   the current user only, and deleted when the connection stops.
+2. `ENTER PASSWORD:` is answered with that password.
+3. `state on`, `bytecount 1` and `log on all`, then `hold release` on
+   `>HOLD:`.
+4. `>PASSWORD:Need 'Auth' username/password` is answered with
+   `username "Auth" …` and `password "Auth" …`, and
+   `>PASSWORD:Need 'Private Key' password` with `password "Private Key" …`
+   (`private_key_password`).
+5. `>PASSWORD:Verification Failed: '…'` sends `auth_failed`, as the
+   `AUTH_FAILED` state does on Android.
+6. `disconnect` sends `disconnecting` and `signal SIGTERM`. When the interface
+   closes, `openvpn.exe` has exited: the unexpected stop rule above applies.
 
 ## Error codes
 

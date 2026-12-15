@@ -22,6 +22,12 @@ list(APPEND PLUGIN_SOURCES
   "interactive_service.h"
   "interactive_service_protocol.cpp"
   "interactive_service_protocol.h"
+  "management_client.cpp"
+  "management_client.h"
+  "management_password_file.cpp"
+  "management_password_file.h"
+  "management_protocol.cpp"
+  "management_protocol.h"
   "management_state.cpp"
   "management_state.h"
   "openvpn_flutter_windows_plugin.cpp"
@@ -30,11 +36,14 @@ list(APPEND PLUGIN_SOURCES
   "openvpn_installation.h"
   "platform_dispatcher.cpp"
   "platform_dispatcher.h"
+  "tcp_socket.cpp"
+  "tcp_socket.h"
 )
 
 # Win32 libraries beyond the MSVC defaults (advapi32 for the registry and the
-# service manager is one of them): version.lib reads openvpn.exe's version.
-set(PLUGIN_SYSTEM_LIBRARIES version)
+# service manager is one of them): version.lib reads openvpn.exe's version,
+# ws2_32.lib is Winsock for the management interface.
+set(PLUGIN_SYSTEM_LIBRARIES version ws2_32)
 
 # Define the plugin library target. Its name must not be changed (see comment
 # on PLUGIN_NAME above).
@@ -100,6 +109,8 @@ add_executable(${TEST_RUNNER}
   test/interactive_service_protocol_test.cpp
   test/interactive_service_test.cpp
   test/json_value.h
+  test/management_client_test.cpp
+  test/management_protocol_test.cpp
   test/management_state_test.cpp
   test/openvpn_flutter_windows_plugin_test.cpp
   ${PLUGIN_SOURCES}
