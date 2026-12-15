@@ -1,5 +1,10 @@
 ## Unreleased
 
+First stable release, prepared for 2.0.0. **Not yet tried on a real machine
+or against a real OpenVPN server:** everything below is built and tested in
+CI only (x64 and ARM64 Windows runners, fake Interactive Service and fake
+management interface).
+
 * `connect` and `disconnect` work from end to end: `openvpn.exe` is started
   by the OpenVPN 2.7 Interactive Service and driven through its management
   interface (stages, log, byte counts, credentials, private key password).
@@ -30,9 +35,18 @@
   default: nothing changes for apps that do not opt in.
 * `configure(allowDirectMode: true)` now starts the bundled `openvpn.exe`
   directly when the app runs elevated; otherwise the Interactive Service
-  still starts the system's `openvpn.exe`.
+  still starts the system's `openvpn.exe`. Direct mode stays off by default
+  and only serves apps that run as administrator: the Interactive Service
+  never uses the bundled runtime, so a standard user still needs the
+  official installer and the "OpenVPN Administrators" group.
 * `diagnostics()`: `bundledOpenvpnPath`, `bundledOpenvpnVersion`,
   `launchMode`.
+* Documentation: README rewritten for the release (what the package does
+  and does not do, requirements, diagnostics, every error code, bundled
+  runtime and direct mode, architectures, licenses, known limitations);
+  every public Dart API documented (`public_member_api_docs` enabled);
+  example README with the test procedure.
+* pub.dev metadata: description, `documentation`, topics.
 
 ## 2.0.0-dev.1
 
