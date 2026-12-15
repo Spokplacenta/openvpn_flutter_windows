@@ -160,9 +160,28 @@ TEST(OpenvpnFlutterWindowsPlugin, DiagnosticsHasTheDocumentedKeys) {
         "openvpn_version", "ovpn_admin_group", "user_authorized",
         "service_installed", "service_running", "service_state",
         "service_start_type", "dco_available", "tap_available",
-        "active_driver"}) {
+        "active_driver", "bundled_openvpn_path", "bundled_openvpn_version",
+        "launch_mode"}) {
     EXPECT_NE(map.find(EncodableValue(key)), map.end()) << key;
   }
+}
+
+// No openvpn.exe next to the test binary, bundled runtime or not: the
+// Interactive Service starts it, even with allowDirectMode.
+TEST(OpenvpnFlutterWindowsPlugin, LaunchModeIsTheServiceWithoutABundledExe) {
+  OpenvpnFlutterWindowsPlugin plugin(nullptr);
+  ASSERT_TRUE(Call(plugin, "configure", true,
+                   std::make_unique<EncodableValue>(EncodableMap{
+                       {EncodableValue("allow_direct_mode"),
+                        EncodableValue(true)},
+                   }))
+                  .success);
+  const Reply reply = Call(plugin, "diagnostics", true);
+  ASSERT_TRUE(reply.success);
+  const auto& map = std::get<EncodableMap>(reply.value);
+  EXPECT_EQ(map.at(EncodableValue("launch_mode")), EncodableValue("service"));
+  EXPECT_TRUE(map.at(EncodableValue("bundled_openvpn_path")).IsNull());
+  EXPECT_TRUE(map.at(EncodableValue("bundled_openvpn_version")).IsNull());
 }
 
 TEST(OpenvpnFlutterWindowsPlugin, ConfigureUpdatesTheSettings) {

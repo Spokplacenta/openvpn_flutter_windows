@@ -316,7 +316,7 @@ void VpnSession::OnServiceExit(const std::string& message) {
     std::lock_guard<std::mutex> lock(mutex_);
     service_exit_message_ = message;
   }
-  Log("warning", "OpenVPN Interactive Service: " + message);
+  Log("warning", std::string(launcher_->exit_reporter()) + ": " + message);
   changed_.notify_all();
 }
 
