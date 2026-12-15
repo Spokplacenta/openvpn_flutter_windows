@@ -47,10 +47,80 @@ with the ovpn-dco or TAP-Windows6 driver.
   ```
 
   The group's name is OpenVPN's `ovpn_admin_group` setting;
-  `diagnostics().userAuthorized` tells whether the user is in it.
+  `diagnostics().userAuthorized` tells whether the user is in it. An
+  elevated installer may run as another account than the app's user: name
+  that user explicitly rather than relying on `%USERNAME%`.
 
 Without OpenVPN, `initialize` still succeeds (stage `disconnected`) and
 `connect` fails with the `openvpn_not_installed` error code.
+`tool/Install-OpenVpn.ps1` can do the installation and the group for your
+installer (see [Installing OpenVPN](#installing-openvpn)).
+
+## Installing OpenVPN
+
+`tool/Install-OpenVpn.ps1` is an **optional** helper for your app's
+installer. The plugin never calls it, and nothing requires it. It downloads
+nothing: your installer ships the official MSI for the machine's
+architecture and passes its path. Run it elevated, with Windows PowerShell
+5.1 or PowerShell 7:
+
+```bat
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File Install-OpenVpn.ps1 ^
+  -MsiPath OpenVPN-2.7.8-I002-amd64.msi -Architecture x64 -User "PC01\alice"
+```
+
+It:
+
+1. checks the MSI's **SHA-256** against the value pinned in the script for
+   `-Architecture` (`x64` or `arm64`), and refuses any other file;
+2. checks its **Authenticode** signature: status `Valid`, signer
+   `OpenVPN Inc.`;
+3. installs it silently, with a verbose log (`-LogPath`, by default in
+   `%TEMP%`):
+   `msiexec /i <msi> /qn /norestart /l*v <log> ADDLOCAL=OpenVPN,Drivers,Drivers.OvpnDco,Drivers.TAPWindows6`.
+   The `OpenVPN` feature holds `openvpn.exe` and the Interactive Service; the
+   GUI, the legacy service and EasyRSA are left out;
+4. with `-User` (`DOMAIN\name`, a local name, `INTERACTIVE` or a SID),
+   creates the group named by `ovpn_admin_group` ("OpenVPN Administrators"
+   by default, or `-GroupName`) if it is missing, and adds the user. Without
+   `-User`, no group is created or changed.
+
+The MSI is kept open with writes and deletion denied from the hash check
+until msiexec ends. `-WhatIf` runs the two checks and only describes steps 3
+and 4. `Get-Help .\Install-OpenVpn.ps1 -Full` shows every parameter.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | done (with `-WhatIf`: checks passed, nothing changed) |
+| 1 | unexpected error |
+| 2 | invalid argument: missing MSI, bad `-ExpectedSha256`, unknown `-User` |
+| 3 | not elevated |
+| 4 | SHA-256 mismatch: refused, nothing installed |
+| 5 | Authenticode signature not valid or not from "OpenVPN Inc.": refused, nothing installed |
+| 6 | msiexec failed (its code and the log path are printed) |
+| 7 | the group could not be created or the user not added |
+| 3010 | done, Windows must restart to finish (msiexec 3010 or 1641) |
+
+Pinned MSIs: OpenVPN **2.7.8 I002**, `OpenVPN-2.7.8-I002-amd64.msi` and
+`OpenVPN-2.7.8-I002-arm64.msi` from
+[build.openvpn.net/downloads/releases](https://build.openvpn.net/downloads/releases/),
+the files linked from
+[openvpn.net/community-downloads](https://openvpn.net/community-downloads/).
+OpenVPN publishes GPG signatures (`<file>.asc`) rather than checksums; each
+pinned SHA-256 was computed from a file whose signature verifies with
+OpenVPN's release key (`F554 A368 7412 CFFE BDEF E0A3 12F5 F7B4 2F2B 01E7`).
+To check a pin yourself:
+
+```sh
+gpg --recv-keys F554A3687412CFFEBDEFE0A312F5F7B42F2B01E7
+gpg --verify OpenVPN-2.7.8-I002-amd64.msi.asc OpenVPN-2.7.8-I002-amd64.msi
+sha256sum OpenVPN-2.7.8-I002-amd64.msi
+```
+
+For another OpenVPN 2.7 MSI, pass its SHA-256 with `-ExpectedSha256`; the
+Authenticode check still applies. The script's Pester tests
+(`tool/test`) run in CI on Windows PowerShell 5.1 and PowerShell 7, with
+msiexec and the group mocked.
 
 ## Usage
 
@@ -154,6 +224,12 @@ anywhere:
 cmake -S windows/test/portable -B build/portable
 cmake --build build/portable
 ctest --test-dir build/portable --output-on-failure
+```
+
+The install helper's tests need [Pester](https://pester.dev) 5 on Windows:
+
+```powershell
+Invoke-Pester -Path tool/test -Output Detailed
 ```
 
 ## License

@@ -17,6 +17,11 @@
   `configure(dataDir:)`), readable by the current user only, and deleted when
   the connection ends. No secret is logged.
 * The example app connects with a `.ovpn` file and shows the log.
+* Optional `tool/Install-OpenVpn.ps1` for an app's elevated installer: checks
+  the shipped OpenVPN MSI against a pinned SHA-256 (2.7.8 I002, x64 and
+  arm64) and its Authenticode signature ("OpenVPN Inc."), installs it with
+  `msiexec /qn`, and can add a user to the OpenVPN administrators group.
+  It downloads nothing. Tested with Pester in CI.
 
 ## 2.0.0-dev.1
 

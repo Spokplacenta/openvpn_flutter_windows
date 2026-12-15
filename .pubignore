@@ -12,3 +12,4 @@
 # Repository-only material, not part of the package.
 /.github/
 /tool/risk1/
+/tool/test/
