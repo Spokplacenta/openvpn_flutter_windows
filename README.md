@@ -218,7 +218,8 @@ configures the app):
 
 1. `OpenVPN-2.7.8-I002-amd64.msi` or `-arm64.msi` is downloaded from
    `https://swupdate.openvpn.org/community/releases/` and must match its
-   pinned SHA-256:
+   pinned SHA-256 (the same MSIs and pins as
+   [`tool/Install-OpenVpn.ps1`](#installing-openvpn)):
 
    | MSI | SHA-256 |
    |---|---|

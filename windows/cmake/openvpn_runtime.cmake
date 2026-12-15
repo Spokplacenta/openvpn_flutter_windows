@@ -27,8 +27,9 @@ set(OPENVPN_FLUTTER_WINDOWS_RUNTIME_VERSION "2.7.8")
 set(_ofw_runtime_release "I002")
 set(_ofw_runtime_url_base "https://swupdate.openvpn.org/community/releases")
 # SHA-256 of OpenVPN-2.7.8-I002-<amd64|arm64>.msi, as published on
-# 2026-10-22 (the .asc files also verify against the OpenVPN release key
-# 33DA8C9EAE0EAE8C73172C10822F6DF096D04874).
+# 2026-10-22, the same pins as tool/Install-OpenVpn.ps1 (the .asc files
+# verify with OpenVPN's release key F554A3687412CFFEBDEFE0A312F5F7B42F2B01E7,
+# signing subkey 33DA8C9EAE0EAE8C73172C10822F6DF096D04874).
 set(_ofw_runtime_sha256_x64
   "33104dd02c48cba172612882b1af6276422b1b4340d4c9c84dd2afb4b356fe9f")
 set(_ofw_runtime_sha256_arm64
