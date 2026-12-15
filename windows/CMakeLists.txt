@@ -38,6 +38,8 @@ list(APPEND PLUGIN_SOURCES
   "platform_dispatcher.h"
   "private_files.cpp"
   "private_files.h"
+  "service_launcher.cpp"
+  "service_launcher.h"
   "tcp_socket.cpp"
   "tcp_socket.h"
   "vpn_session.cpp"
@@ -46,8 +48,10 @@ list(APPEND PLUGIN_SOURCES
 
 # Win32 libraries beyond the MSVC defaults (advapi32 for the registry and the
 # service manager is one of them): version.lib reads openvpn.exe's version,
-# ws2_32.lib is Winsock for the management interface.
-set(PLUGIN_SYSTEM_LIBRARIES version ws2_32)
+# ws2_32.lib is Winsock for the management interface. shell32 and ole32 find
+# %LOCALAPPDATA% (SHGetKnownFolderPath, CoTaskMemFree); they are MSVC
+# defaults too, listed to be explicit.
+set(PLUGIN_SYSTEM_LIBRARIES version ws2_32 shell32 ole32)
 
 # Define the plugin library target. Its name must not be changed (see comment
 # on PLUGIN_NAME above).
