@@ -1,0 +1,14 @@
+# When this file exists, pub ignores .gitignore in this folder: repeat it.
+.DS_Store
+.idea/
+*.iml
+.dart_tool/
+.flutter-plugins-dependencies
+/pubspec.lock
+/build/
+/coverage/
+**/doc/api/
+
+# Repository-only material, not part of the package.
+/.github/
+/tool/risk1/
