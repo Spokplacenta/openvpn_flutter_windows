@@ -122,6 +122,7 @@ add_executable(${TEST_RUNNER}
   test/management_protocol_test.cpp
   test/management_state_test.cpp
   test/openvpn_flutter_windows_plugin_test.cpp
+  test/plugin_connect_test.cpp
   test/vpn_session_test.cpp
   ${PLUGIN_SOURCES}
 )
