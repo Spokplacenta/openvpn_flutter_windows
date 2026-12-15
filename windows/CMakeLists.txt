@@ -36,6 +36,8 @@ list(APPEND PLUGIN_SOURCES
   "openvpn_installation.h"
   "platform_dispatcher.cpp"
   "platform_dispatcher.h"
+  "private_files.cpp"
+  "private_files.h"
   "tcp_socket.cpp"
   "tcp_socket.h"
 )

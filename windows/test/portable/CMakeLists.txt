@@ -35,6 +35,8 @@ add_executable(portable_tests
   "${PLUGIN_DIR}/management_protocol.h"
   "${PLUGIN_DIR}/management_state.cpp"
   "${PLUGIN_DIR}/management_state.h"
+  "${PLUGIN_DIR}/private_files.cpp"
+  "${PLUGIN_DIR}/private_files.h"
   "${PLUGIN_DIR}/tcp_socket.cpp"
   "${PLUGIN_DIR}/tcp_socket.h"
   "${PLUGIN_DIR}/test/interactive_service_protocol_test.cpp"
