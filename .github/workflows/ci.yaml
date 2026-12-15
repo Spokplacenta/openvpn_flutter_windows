@@ -121,6 +121,79 @@ jobs:
           "{0}: machine 0x{1:X4}" -f $dll, $machine
           if ($machine -ne $expected) { throw ("expected 0x{0:X4}" -f $expected) }
 
+      # Without OPENVPN_FLUTTER_WINDOWS_BUNDLE_RUNTIME, nothing of OpenVPN
+      # is bundled.
+      - name: Check that no OpenVPN file is bundled
+        shell: pwsh
+        working-directory: example
+        run: |
+          $found = Get-ChildItem "build\windows\${{ matrix.arch }}\runner\Debug" -File |
+            Where-Object { $_.Name -match '^(openvpn|libcrypto|libssl|libpkcs11)' }
+          if ($found) { throw "bundled without the option: $($found.Name -join ', ')" }
+
+      - name: Run the C++ unit tests (GoogleTest)
+        working-directory: example
+        run: |
+          & .\build\windows\${{ matrix.arch }}\plugins\openvpn_flutter_windows\Debug\openvpn_flutter_windows_test.exe
+
+  # The same build with the opt-in bundled runtime (README, "Bundled runtime
+  # (opt-in)"): the official OpenVPN 2.7.8 MSI of the target architecture,
+  # pinned by SHA-256, unpacked and verified at build time.
+  windows-bundled:
+    name: Windows ${{ matrix.arch }} with the bundled runtime
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2022
+            msi: amd64
+          - arch: arm64
+            runner: windows-11-arm
+            msi: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      OPENVPN_FLUTTER_WINDOWS_BUNDLE_RUNTIME: "ON"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Flutter ${{ env.FLUTTER_VERSION }}
+        shell: bash
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "$FLUTTER_REVISION"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Check Flutter version
+        shell: bash
+        run: |
+          flutter --disable-analytics
+          flutter --version
+          flutter --version --machine | grep -q "\"frameworkVersion\": \"$FLUTTER_VERSION\""
+
+      - name: Build the example with the bundled runtime (debug)
+        working-directory: example
+        run: flutter build windows --debug
+
+      - name: Check the bundled files
+        shell: pwsh
+        run: >-
+          .github/scripts/check_bundled_runtime.ps1
+          -Arch ${{ matrix.arch }}
+          -BundleDir "example\build\windows\${{ matrix.arch }}\runner\Debug"
+
+      - name: Check the accepted inputs and the refusals
+        shell: pwsh
+        run: >-
+          .github/scripts/check_runtime_refusals.ps1
+          -Arch ${{ matrix.arch }}
+          -BundleDir "example\build\windows\${{ matrix.arch }}\runner\Debug"
+          -Msi "example\build\windows\${{ matrix.arch }}\plugins\openvpn_flutter_windows\openvpn_runtime\OpenVPN-2.7.8-I002-${{ matrix.msi }}.msi"
+          -WorkDir "$env:RUNNER_TEMP\runtime-checks"
+
       - name: Run the C++ unit tests (GoogleTest)
         working-directory: example
         run: |
