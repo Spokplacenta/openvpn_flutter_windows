@@ -22,6 +22,8 @@ list(APPEND PLUGIN_SOURCES
   "interactive_service.h"
   "interactive_service_protocol.cpp"
   "interactive_service_protocol.h"
+  "management_protocol.cpp"
+  "management_protocol.h"
   "management_state.cpp"
   "management_state.h"
   "openvpn_flutter_windows_plugin.cpp"
@@ -100,6 +102,7 @@ add_executable(${TEST_RUNNER}
   test/interactive_service_protocol_test.cpp
   test/interactive_service_test.cpp
   test/json_value.h
+  test/management_protocol_test.cpp
   test/management_state_test.cpp
   test/openvpn_flutter_windows_plugin_test.cpp
   ${PLUGIN_SOURCES}
