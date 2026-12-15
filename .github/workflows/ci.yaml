@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Read-only token, no secret used anywhere in this workflow.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # One exact Flutter version for every job. Installed from the git tag and
+  # checked against the tag's commit, the same way on Linux, x64 and arm64.
+  FLUTTER_VERSION: 3.44.5
+  FLUTTER_REVISION: f94f4fc76b4d74543ed9b085bbd75341ef65de22
+
+jobs:
+  dart:
+    name: Dart (format, analyze, test, publish dry-run)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Flutter ${{ env.FLUTTER_VERSION }}
+        shell: bash
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "$FLUTTER_REVISION"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Check Flutter version
+        shell: bash
+        run: |
+          flutter --disable-analytics
+          flutter --version
+          flutter --version --machine | grep -q "\"frameworkVersion\": \"$FLUTTER_VERSION\""
+
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed .
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter pub publish --dry-run
+
+  windows:
+    name: Windows ${{ matrix.arch }} (build example, GoogleTest)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2022
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Flutter ${{ env.FLUTTER_VERSION }}
+        shell: bash
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "$FLUTTER_REVISION"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Check Flutter version and host
+        shell: bash
+        run: |
+          flutter --disable-analytics
+          flutter --version
+          flutter --version --machine | grep -q "\"frameworkVersion\": \"$FLUTTER_VERSION\""
+          flutter doctor -v
+
+      - name: Build the example (debug)
+        working-directory: example
+        run: flutter build windows --debug
+
+      - name: Check the plugin architecture
+        shell: pwsh
+        working-directory: example
+        run: |
+          $dll = "build\windows\${{ matrix.arch }}\runner\Debug\openvpn_flutter_windows_plugin.dll"
+          $bytes = [IO.File]::ReadAllBytes($dll)
+          $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+          $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
+          $expected = @{ x64 = 0x8664; arm64 = 0xAA64 }['${{ matrix.arch }}']
+          "{0}: machine 0x{1:X4}" -f $dll, $machine
+          if ($machine -ne $expected) { throw ("expected 0x{0:X4}" -f $expected) }
+
+      - name: Run the C++ unit tests (GoogleTest)
+        working-directory: example
+        run: |
+          & .\build\windows\${{ matrix.arch }}\plugins\openvpn_flutter_windows\Debug\openvpn_flutter_windows_test.exe
