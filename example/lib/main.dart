@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -31,8 +32,16 @@ class _VpnPageState extends State<VpnPage> {
   final OpenVPN _engine = OpenVPN();
   StreamSubscription<VPNStage>? _stageSubscription;
   StreamSubscription<VpnStatus>? _statusSubscription;
+  StreamSubscription<VpnLog>? _logSubscription;
+
+  final _configPath = TextEditingController();
+  final _username = TextEditingController();
+  final _password = TextEditingController();
+  final _expireMinutes = TextEditingController();
 
   VPNStage? _stage;
+  String? _lastError;
+  final List<VpnLog> _logs = [];
   VpnStatus _status = VpnStatus.empty();
   WindowsDiagnostics? _diagnostics;
   String? _message;
@@ -45,6 +54,12 @@ class _VpnPageState extends State<VpnPage> {
     });
     _statusSubscription = _engine.statusStream.listen((status) {
       setState(() => _status = status);
+    });
+    _logSubscription = _engine.logStream.listen((log) {
+      setState(() {
+        _logs.add(log);
+        if (_logs.length > 200) _logs.removeAt(0);
+      });
     });
     _start();
   }
@@ -70,17 +85,41 @@ class _VpnPageState extends State<VpnPage> {
   }
 
   Future<void> _connect() async {
+    final String config;
     try {
-      // A placeholder: connecting is not implemented yet.
-      await _engine.connect('client\n', 'example');
+      config = await File(_configPath.text.trim()).readAsString();
+    } on FileSystemException catch (e) {
+      _show('connect: cannot read the .ovpn file: ${e.message}');
+      return;
+    }
+    final minutes = int.tryParse(_expireMinutes.text.trim());
+    try {
+      final started = await _engine.connect(
+        config,
+        'example',
+        username: _username.text.isEmpty ? null : _username.text,
+        password: _password.text.isEmpty ? null : _password.text,
+        expireAt: minutes == null
+            ? null
+            : DateTime.now().add(Duration(minutes: minutes)),
+      );
+      _show('connect: $started');
     } on PlatformException catch (e) {
       _show('connect: ${e.code} ${e.message}');
     }
+    await _refreshLastError();
   }
 
   Future<void> _disconnect() async {
+    final stopwatch = Stopwatch()..start();
     await _engine.disconnect();
-    _show('disconnect: done');
+    _show('disconnect: done in ${stopwatch.elapsedMilliseconds} ms');
+    await _refreshLastError();
+  }
+
+  Future<void> _refreshLastError() async {
+    final error = await _engine.lastError();
+    if (mounted) setState(() => _lastError = error);
   }
 
   void _show(String message) {
@@ -91,6 +130,11 @@ class _VpnPageState extends State<VpnPage> {
   void dispose() {
     _stageSubscription?.cancel();
     _statusSubscription?.cancel();
+    _logSubscription?.cancel();
+    _configPath.dispose();
+    _username.dispose();
+    _password.dispose();
+    _expireMinutes.dispose();
     _engine.dispose();
     super.dispose();
   }
@@ -105,6 +149,7 @@ class _VpnPageState extends State<VpnPage> {
         children: [
           _Section(title: 'Stage', rows: {
             'stageStream': _stage?.name ?? '(nothing yet)',
+            'last error': _lastError ?? '-',
           }),
           _Section(title: 'Status', rows: {
             'connected on': '${_status.connectedOn ?? '-'}',
@@ -120,6 +165,29 @@ class _VpnPageState extends State<VpnPage> {
                     for (final entry in diagnostics.raw.entries)
                       entry.key: '${entry.value}',
                   },
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _configPath,
+            decoration: const InputDecoration(
+              labelText: '.ovpn file (full path)',
+            ),
+          ),
+          TextField(
+            controller: _username,
+            decoration: const InputDecoration(labelText: 'Username'),
+          ),
+          TextField(
+            controller: _password,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Password'),
+          ),
+          TextField(
+            controller: _expireMinutes,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'Disconnect after (minutes, optional: expireAt)',
+            ),
           ),
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
@@ -140,6 +208,10 @@ class _VpnPageState extends State<VpnPage> {
             const SizedBox(height: 16),
             SelectableText(_message!),
           ],
+          _Section(title: 'Log (vpnlog)', rows: {
+            for (final (index, log) in _logs.reversed.indexed)
+              '${index.toString().padLeft(3)} ${log.level.name}': log.message,
+          }),
         ],
       ),
     );

@@ -1,3 +1,23 @@
+## Unreleased
+
+* `connect` and `disconnect` work from end to end: `openvpn.exe` is started
+  by the OpenVPN 2.7 Interactive Service and driven through its management
+  interface (stages, log, byte counts, credentials, private key password).
+* `connect` answers `true` once `openvpn.exe` runs, or a `PlatformException`:
+  `invalid_config`, `invalid_argument` (including an `expire_at` in the past),
+  `openvpn_not_installed`, `openvpn_service_unavailable`,
+  `openvpn_not_authorized` or `start_failed`. `name`, `bypass_packages`,
+  `allowed_packages` and `cert_is_required` are ignored, as on Darwin.
+* `disconnect` sends `signal SIGTERM`, then kills `openvpn.exe` after 5 s;
+  `disconnected` comes within about 7 s. `expire_at` disconnects at that time
+  while the app runs.
+* `status` (`connected_on`, `byte_in`, `byte_out`) and `last_error` are real.
+* The configuration and the management password are written in the data
+  folder (default `%LOCALAPPDATA%\<exe name>\openvpn_flutter`, or
+  `configure(dataDir:)`), readable by the current user only, and deleted when
+  the connection ends. No secret is logged.
+* The example app connects with a `.ovpn` file and shows the log.
+
 ## 2.0.0-dev.1
 
 * Package skeleton, implementing `openvpn_flutter` 2.x on Windows (C++

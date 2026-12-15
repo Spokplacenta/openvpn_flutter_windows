@@ -17,12 +17,16 @@ abstract final class OpenVpnFlutterWindows {
   /// Sets the Windows-only options. Call it before `OpenVPN.initialize`.
   ///
   /// Only the given values change:
-  /// * [dataDir]: folder for the plugin's files (temporary configuration,
-  ///   state). Defaults to a folder under `%LOCALAPPDATA%` derived from the
-  ///   app's name.
+  /// * [dataDir]: folder for the plugin's files (the configuration and the
+  ///   management password of the running connection, deleted when it
+  ///   ends). Defaults to `%LOCALAPPDATA%\<name of the app's executable>\
+  ///   openvpn_flutter`. Used by the next `connect`.
   /// * [preferDco]: try the ovpn-dco driver before TAP (default `true`).
+  ///   Stored, not used yet: OpenVPN picks its driver as the configuration
+  ///   says.
   /// * [allowDirectMode]: start `openvpn.exe` directly when the app already
   ///   runs elevated, without the Interactive Service (default `false`).
+  ///   Stored, not used yet: the Interactive Service always starts it.
   static Future<void> configure({
     String? dataDir,
     bool? preferDco,

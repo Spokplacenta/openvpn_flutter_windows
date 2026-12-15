@@ -1,9 +1,9 @@
 # openvpn_flutter_windows
 
-> **Under development — not usable yet.** `2.0.0-dev.1` is the package
-> skeleton: the channels answer with placeholders, and `connect` fails with
-> `not_implemented`. Only the read-only detection of the installed OpenVPN is
-> real.
+> **Under development.** `2.0.0-dev.1` connects and disconnects through the
+> OpenVPN Interactive Service. It is tested in CI against a fake service and a
+> fake management interface (x64 and ARM64), not yet against a real server:
+> do not use it in production before the 2.0.0 release.
 
 Windows implementation of [`openvpn_flutter`](https://pub.dev/packages/openvpn_flutter)
 2.x, as a federated plugin. Apps keep using the `OpenVPN` class of
@@ -31,13 +31,26 @@ with the ovpn-dco or TAP-Windows6 driver.
   fallback). Use the signed MSI from
   [openvpn.net/community-downloads](https://openvpn.net/community-downloads/)
   matching the machine's architecture.
-- Standard users: the Interactive Service only accepts configurations from
-  OpenVPN's global `config` folder unless the user belongs to the
-  "OpenVPN Administrators" group. How the installer should handle this is
-  being settled (see `tool/risk1/`).
+- The Interactive Service (`OpenVPNServiceInteractive`) installed and
+  **running** (automatic start, the MSI's default).
+- **The user in the local "OpenVPN Administrators" group.** The plugin writes
+  the configuration in its data folder, under `%LOCALAPPDATA%`; the
+  Interactive Service only starts a configuration from outside OpenVPN's
+  global `config` folder for members of that group, and refuses it for other
+  users (`openvpn_not_authorized`). The membership takes effect at once, no
+  new session is needed (`tool/risk1/RESULTATS.md`). The app's installer,
+  which runs elevated, should create the group if needed and add the user:
+
+  ```bat
+  net localgroup "OpenVPN Administrators" /add
+  net localgroup "OpenVPN Administrators" %USERNAME% /add
+  ```
+
+  The group's name is OpenVPN's `ovpn_admin_group` setting;
+  `diagnostics().userAuthorized` tells whether the user is in it.
 
 Without OpenVPN, `initialize` still succeeds (stage `disconnected`) and
-`connect` will fail with the `openvpn_not_installed` error code.
+`connect` fails with the `openvpn_not_installed` error code.
 
 ## Usage
 
@@ -55,8 +68,8 @@ The Windows extras live in this package:
 ```dart
 import 'package:openvpn_flutter_windows/openvpn_flutter_windows.dart';
 
-// Optional, before OpenVPN.initialize().
-await OpenVpnFlutterWindows.configure(preferDco: true);
+// Optional, before OpenVPN.initialize(): where the plugin writes its files.
+await OpenVpnFlutterWindows.configure(dataDir: r'C:\Users\me\AppData\Local\MyApp\vpn');
 
 final diagnostics = await OpenVpnFlutterWindows.diagnostics();
 if (!diagnostics.openvpnInstalled || !diagnostics.serviceRunning) {
@@ -70,20 +83,50 @@ if (!diagnostics.openvpnInstalled || !diagnostics.serviceRunning) {
 configuration location (`userAuthorized`). Driver fields are `null` until
 they are implemented.
 
-## Status
+Connecting is the same as on the other platforms:
+
+```dart
+final vpn = OpenVPN();
+await vpn.initialize();
+try {
+  await vpn.connect(ovpnContent, 'Office',
+      username: 'me', password: secret,
+      expireAt: DateTime.now().add(const Duration(hours: 8)));
+} on PlatformException catch (e) {
+  // e.code: openvpn_not_installed, openvpn_service_unavailable,
+  // openvpn_not_authorized, start_failed, invalid_config, invalid_argument.
+}
+// Later:
+await vpn.disconnect(); // `disconnected` within about 7 s.
+```
+
+## What works on Windows
 
 | Part | State |
 |---|---|
-| Channels `vpncontrol`, `vpnstage`, `vpnlog` | registered; placeholder answers (`disconnected`, empty status and logs) |
-| `connect` | `PlatformException(not_implemented)` |
-| `configure` | stores the options; not used yet |
-| `diagnostics` | real: registry, file version, service state, group membership |
-| Interactive Service client, management interface | next step |
+| `connect` | starts `openvpn.exe` through the Interactive Service and drives it through its management interface; `true` once it runs, `PlatformException` otherwise ([error codes](CONTRACT.md#error-codes)) |
+| `username`, `password`, `private_key_password` | given on the management interface when OpenVPN asks (`'Auth'`, `'Private Key'`); never written to a file, never logged |
+| `disconnect` | `signal SIGTERM`, then `TerminateProcess` after 5 s; `disconnected` within about 7 s |
+| `expire_at` | disconnects at that time while the app runs; in the past: `invalid_argument` |
+| `stage`, `vpnstage` | OpenVPN's states translated like Android does ([table](CONTRACT.md#management-interface-states)); `error` on an unexpected stop |
+| `status` | `connected_on` (ms) and `byte_in`/`byte_out` from `>BYTECOUNT`, every second |
+| `logs`, `vpnlog`, `last_error` | OpenVPN's log (last 1,000 lines) with secrets replaced by `***`; why the last connection failed |
+| `configure(dataDir:)` | used; default `%LOCALAPPDATA%\<exe name>\openvpn_flutter` |
+| `configure(preferDco:, allowDirectMode:)` | stored, **not used yet**: OpenVPN picks its driver as the configuration says, and `openvpn.exe` is always started by the service |
+| `diagnostics` | registry, file version, service state, group membership |
+| ignored, as on Darwin | `name`, `bypass_packages`, `allowed_packages` (no per-app VPN on Windows), `cert_is_required` |
+| not supported | static challenges (`static-challenge`), HTTP proxy credentials; a connection that survives the app |
+
+**Files.** The configuration and a random management password are written in
+the data folder, readable by the current user only, and deleted when the
+connection ends. The details, and what each failure gives, are in
+[CONTRACT.md](CONTRACT.md#connection-on-windows).
 
 ## Example
 
-`example/` is a Windows app that shows the stage, the status and the
-diagnostics:
+`example/` is a Windows app that connects with a `.ovpn` file, a username, a
+password and an optional expiry, and shows the stage, the last error, the
+status, the log and the diagnostics:
 
 ```sh
 cd example
@@ -103,7 +146,9 @@ build\windows\x64\plugins\openvpn_flutter_windows\Debug\openvpn_flutter_windows_
 The last command runs the plugin's C++ unit tests (GoogleTest), built along
 with the example. `flutter analyze`, `dart format` and `flutter test` also
 run on macOS and Linux. The C++ code that does not depend on Windows (the
-management state translation) builds and runs its tests anywhere:
+state translation, the service and management protocols, the management
+client and the whole session, against fakes) builds and runs its tests
+anywhere:
 
 ```sh
 cmake -S windows/test/portable -B build/portable

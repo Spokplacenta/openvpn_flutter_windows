@@ -7,11 +7,13 @@
 
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <utility>
 #include <variant>
 
 #include "openvpn_installation.h"
+#include "service_launcher.h"
 
 namespace openvpn_flutter_windows {
 
@@ -43,6 +45,69 @@ int64_t NowMilliseconds() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(
              std::chrono::system_clock::now().time_since_epoch())
       .count();
+}
+
+// A string argument of a call's map: absent and null give "", another type
+// gives false.
+bool ReadString(const EncodableMap& map, const char* key, std::string* out) {
+  const auto found = map.find(EncodableValue(key));
+  if (found == map.end() || found->second.IsNull()) {
+    out->clear();
+    return true;
+  }
+  const auto* text = std::get_if<std::string>(&found->second);
+  if (text == nullptr) {
+    return false;
+  }
+  *out = *text;
+  return true;
+}
+
+// `connect`'s map, in a ConnectRequest. Errors are PlatformException codes.
+std::optional<ServiceError> ReadConnectArguments(
+    const EncodableValue* arguments, ConnectRequest* request) {
+  const auto* map =
+      arguments != nullptr ? std::get_if<EncodableMap>(arguments) : nullptr;
+  if (map == nullptr) {
+    return ServiceError{kErrorInvalidArgument, "connect expects a map"};
+  }
+  for (const char* key :
+       {"config", "username", "password", "private_key_password"}) {
+    std::string value;
+    if (!ReadString(*map, key, &value)) {
+      return ServiceError{kErrorInvalidArgument,
+                          std::string(key) + " must be a String"};
+    }
+    if (std::string(key) == "config") {
+      request->config = std::move(value);
+    } else if (std::string(key) == "username") {
+      request->username = std::move(value);
+    } else if (std::string(key) == "password") {
+      request->password = std::move(value);
+    } else {
+      request->private_key_password = std::move(value);
+    }
+  }
+  request->expire_at.reset();
+  const auto expire_at = map->find(EncodableValue("expire_at"));
+  if (expire_at != map->end() && !expire_at->second.IsNull()) {
+    int64_t value = 0;
+    if (const auto* int32 = std::get_if<int32_t>(&expire_at->second)) {
+      value = *int32;
+    } else if (const auto* int64 = std::get_if<int64_t>(&expire_at->second)) {
+      value = *int64;
+    } else {
+      return ServiceError{kErrorInvalidArgument,
+                          "expire_at must be an int (ms since the epoch)"};
+    }
+    // Like Android: 0 or less means none.
+    if (value > 0) {
+      request->expire_at = value;
+    }
+  }
+  // `name`, `bypass_packages`, `allowed_packages` and `cert_is_required`
+  // are ignored, as on Darwin (CONTRACT.md).
+  return std::nullopt;
 }
 
 EncodableValue StringOrNull(const std::wstring& value) {
@@ -86,6 +151,18 @@ EncodableValue BuildDiagnostics() {
 
 }  // namespace
 
+EncodableValue StatusValue(const ManagementStatus& status) {
+  return EncodableValue(EncodableMap{
+      {EncodableValue("connected_on"),
+       status.connected_on ? EncodableValue(*status.connected_on)
+                           : EncodableValue()},
+      {EncodableValue("byte_in"),
+       EncodableValue(static_cast<int64_t>(status.byte_in))},
+      {EncodableValue("byte_out"),
+       EncodableValue(static_cast<int64_t>(status.byte_out))},
+  });
+}
+
 // static
 void OpenvpnFlutterWindowsPlugin::RegisterWithRegistrar(
     flutter::PluginRegistrarWindows* registrar) {
@@ -94,7 +171,8 @@ void OpenvpnFlutterWindowsPlugin::RegisterWithRegistrar(
 }
 
 OpenvpnFlutterWindowsPlugin::OpenvpnFlutterWindowsPlugin(
-    flutter::BinaryMessenger* messenger) {
+    flutter::BinaryMessenger* messenger)
+    : launcher_factory_([] { return std::make_unique<ServiceLauncher>(); }) {
   if (messenger == nullptr) {
     return;
   }
@@ -163,6 +241,11 @@ OpenvpnFlutterWindowsPlugin::~OpenvpnFlutterWindowsPlugin() {
   if (log_channel_) {
     log_channel_->SetStreamHandler(nullptr);
   }
+  // Stops openvpn.exe, if it runs, before the dispatcher goes away.
+  if (connect_thread_.joinable()) {
+    connect_thread_.join();
+  }
+  session_.reset();
 }
 
 void OpenvpnFlutterWindowsPlugin::HandleVpnControlCall(
@@ -173,21 +256,24 @@ void OpenvpnFlutterWindowsPlugin::HandleVpnControlCall(
   if (method == "initialize" || method == "stage") {
     result->Success(EncodableValue(stage_));
   } else if (method == "status") {
-    // Not connected: no start time, no traffic.
-    result->Success(EncodableValue(EncodableMap{
-        {EncodableValue("connected_on"), EncodableValue()},
-        {EncodableValue("byte_in"), EncodableValue(int64_t{0})},
-        {EncodableValue("byte_out"), EncodableValue(int64_t{0})},
-    }));
+    // Without a connection: no start time, no traffic.
+    result->Success(
+        StatusValue(session_ ? session_->status() : ManagementStatus()));
   } else if (method == "logs") {
     result->Success(EncodableValue(EncodableList(logs_.begin(), logs_.end())));
   } else if (method == "last_error") {
-    result->Success();
+    const std::optional<std::string> error =
+        session_ ? session_->last_error() : std::nullopt;
+    result->Success(error ? EncodableValue(*error) : EncodableValue());
   } else if (method == "connect") {
-    result->Error("not_implemented",
-                  "openvpn_flutter_windows 2.0.0-dev.1 cannot connect yet; "
-                  "the Interactive Service client is not implemented.");
-  } else if (method == "disconnect" || method == "dispose") {
+    Connect(call.arguments(), std::move(result));
+  } else if (method == "disconnect") {
+    // The stages follow, down to `disconnected`.
+    if (session_) {
+      session_->Disconnect();
+    }
+    result->Success();
+  } else if (method == "dispose") {
     result->Success();
   } else if (method == "request_permission") {
     // No VPN permission on Windows; same answers as the Apple side.
@@ -197,6 +283,74 @@ void OpenvpnFlutterWindowsPlugin::HandleVpnControlCall(
   } else {
     result->NotImplemented();
   }
+}
+
+void OpenvpnFlutterWindowsPlugin::Connect(
+    const EncodableValue* arguments,
+    std::unique_ptr<flutter::MethodResult<EncodableValue>> result) {
+  if (connecting_) {
+    result->Error(kErrorStartFailed,
+                  "Another connect call is still starting the connection");
+    return;
+  }
+  ConnectRequest request;
+  if (std::optional<ServiceError> error =
+          ReadConnectArguments(arguments, &request)) {
+    result->Error(error->code, error->message);
+    return;
+  }
+  if (std::optional<ServiceError> error =
+          ValidateConnectRequest(request, NowMilliseconds())) {
+    result->Error(error->code, error->message);
+    return;
+  }
+  const std::filesystem::path data_dir =
+      settings_.data_dir.empty() ? DefaultDataDirectory()
+                                 : std::filesystem::path(settings_.data_dir);
+  if (data_dir.empty()) {
+    result->Error(kErrorStartFailed,
+                  "Cannot find the data folder (%LOCALAPPDATA%); set one "
+                  "with OpenVpnFlutterWindows.configure(dataDir:)");
+    return;
+  }
+
+  // The previous start has answered, so its thread is over.
+  if (connect_thread_.joinable()) {
+    connect_thread_.join();
+  }
+  std::unique_ptr<VpnSession> previous = std::move(session_);
+  ManagementCallbacks callbacks;
+  callbacks.on_stage = [this](const std::string& stage) { PostStage(stage); };
+  callbacks.on_log = [this](const std::string& level,
+                            const std::string& message) {
+    PostLog(level, message);
+  };
+  session_ = std::make_unique<VpnSession>(data_dir, launcher_factory_(),
+                                          std::move(callbacks),
+                                          session_timings_);
+  connecting_ = true;
+  VpnSession* const session = session_.get();
+  std::shared_ptr<flutter::MethodResult<EncodableValue>> shared_result(
+      std::move(result));
+  connect_thread_ = std::thread([this, session, shared_result,
+                                 previous = std::move(previous),
+                                 request = std::move(request)]() mutable {
+    if (previous) {
+      // One connection at a time: stop the previous one first.
+      previous->Disconnect();
+      previous->WaitUntilStopped(15000);
+      previous.reset();
+    }
+    std::optional<ServiceError> error = session->Start(request);
+    dispatcher_.Post([this, shared_result, error = std::move(error)] {
+      connecting_ = false;
+      if (error) {
+        shared_result->Error(error->code, error->message);
+      } else {
+        shared_result->Success(EncodableValue(true));
+      }
+    });
+  });
 }
 
 void OpenvpnFlutterWindowsPlugin::HandleControlCall(

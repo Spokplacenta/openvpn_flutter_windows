@@ -104,18 +104,45 @@ TEST(OpenvpnFlutterWindowsPlugin, LogsAndLastError) {
   EXPECT_TRUE(last_error.value.IsNull());
 }
 
-TEST(OpenvpnFlutterWindowsPlugin, ConnectFailsExplicitly) {
+TEST(OpenvpnFlutterWindowsPlugin, ConnectChecksItsArguments) {
   OpenvpnFlutterWindowsPlugin plugin(nullptr);
-  const Reply reply = Call(plugin, "connect");
-  EXPECT_FALSE(reply.success);
-  EXPECT_EQ(reply.error_code, "not_implemented");
+  // Answered at once, before anything starts.
+  EXPECT_EQ(Call(plugin, "connect").error_code, "invalid_argument");
+  EXPECT_EQ(Call(plugin, "connect", false,
+                 std::make_unique<EncodableValue>(EncodableMap{}))
+                .error_code,
+            "invalid_config");
+  EXPECT_EQ(Call(plugin, "connect", false,
+                 std::make_unique<EncodableValue>(EncodableMap{
+                     {EncodableValue("config"), EncodableValue(42)}}))
+                .error_code,
+            "invalid_argument");
+  EXPECT_EQ(Call(plugin, "connect", false,
+                 std::make_unique<EncodableValue>(EncodableMap{
+                     {EncodableValue("config"), EncodableValue("client")},
+                     {EncodableValue("expire_at"), EncodableValue("soon")}}))
+                .error_code,
+            "invalid_argument");
+  // Like Android: an expiry in the past is refused.
+  EXPECT_EQ(Call(plugin, "connect", false,
+                 std::make_unique<EncodableValue>(EncodableMap{
+                     {EncodableValue("config"), EncodableValue("client")},
+                     {EncodableValue("expire_at"),
+                      EncodableValue(int64_t{1000})}}))
+                .error_code,
+            "invalid_argument");
+  EXPECT_EQ(std::get<std::string>(Call(plugin, "stage").value),
+            "disconnected");
+  EXPECT_TRUE(Call(plugin, "last_error").value.IsNull());
 }
 
-TEST(OpenvpnFlutterWindowsPlugin, DisconnectAnswersNull) {
+TEST(OpenvpnFlutterWindowsPlugin, DisconnectWithoutConnectionAnswersNull) {
   OpenvpnFlutterWindowsPlugin plugin(nullptr);
   const Reply reply = Call(plugin, "disconnect");
   ASSERT_TRUE(reply.success);
   EXPECT_TRUE(reply.value.IsNull());
+  EXPECT_EQ(std::get<std::string>(Call(plugin, "stage").value),
+            "disconnected");
 }
 
 TEST(OpenvpnFlutterWindowsPlugin, UnknownMethodIsNotImplemented) {
@@ -218,6 +245,33 @@ TEST(Contract, NotConnectedStatusIsTheReferenceCase) {
       EXPECT_TRUE(found->second.IsNull()) << key;
     } else {
       EXPECT_EQ(std::get<int64_t>(found->second), value.AsInteger()) << key;
+    }
+  }
+}
+
+TEST(Contract, StatusAnswersAreTheReferenceCases) {
+  for (const JsonValue& entry : ContractCases()["status"].AsArray()) {
+    const JsonValue& native = entry["native"];
+    ManagementStatus status;
+    if (!native["connected_on"].is_null()) {
+      status.connected_on = native["connected_on"].AsInteger();
+    }
+    status.byte_in = static_cast<uint64_t>(native["byte_in"].AsInteger());
+    status.byte_out = static_cast<uint64_t>(native["byte_out"].AsInteger());
+
+    const EncodableValue value = StatusValue(status);
+    const auto& map = std::get<EncodableMap>(value);
+    EXPECT_EQ(map.size(), native.AsObject().size()) << entry["name"].AsString();
+    for (const auto& [key, expected] : native.AsObject()) {
+      const auto found = map.find(EncodableValue(key));
+      ASSERT_NE(found, map.end()) << key;
+      if (expected.is_null()) {
+        EXPECT_TRUE(found->second.IsNull()) << key;
+      } else {
+        // Always 64-bit, as the codec sends counters above 2^31.
+        EXPECT_EQ(std::get<int64_t>(found->second), expected.AsInteger())
+            << entry["name"].AsString() << " " << key;
+      }
     }
   }
 }

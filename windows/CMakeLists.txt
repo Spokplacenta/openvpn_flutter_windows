@@ -36,14 +36,22 @@ list(APPEND PLUGIN_SOURCES
   "openvpn_installation.h"
   "platform_dispatcher.cpp"
   "platform_dispatcher.h"
+  "private_files.cpp"
+  "private_files.h"
+  "service_launcher.cpp"
+  "service_launcher.h"
   "tcp_socket.cpp"
   "tcp_socket.h"
+  "vpn_session.cpp"
+  "vpn_session.h"
 )
 
 # Win32 libraries beyond the MSVC defaults (advapi32 for the registry and the
 # service manager is one of them): version.lib reads openvpn.exe's version,
-# ws2_32.lib is Winsock for the management interface.
-set(PLUGIN_SYSTEM_LIBRARIES version ws2_32)
+# ws2_32.lib is Winsock for the management interface. shell32 and ole32 find
+# %LOCALAPPDATA% (SHGetKnownFolderPath, CoTaskMemFree); they are MSVC
+# defaults too, listed to be explicit.
+set(PLUGIN_SYSTEM_LIBRARIES version ws2_32 shell32 ole32)
 
 # Define the plugin library target. Its name must not be changed (see comment
 # on PLUGIN_NAME above).
@@ -107,12 +115,15 @@ FetchContent_MakeAvailable(googletest)
 # directly into the test binary rather than using the DLL.
 add_executable(${TEST_RUNNER}
   test/interactive_service_protocol_test.cpp
+  test/fake_management_server.h
   test/interactive_service_test.cpp
   test/json_value.h
   test/management_client_test.cpp
   test/management_protocol_test.cpp
   test/management_state_test.cpp
   test/openvpn_flutter_windows_plugin_test.cpp
+  test/plugin_connect_test.cpp
+  test/vpn_session_test.cpp
   ${PLUGIN_SOURCES}
 )
 apply_standard_settings(${TEST_RUNNER})
