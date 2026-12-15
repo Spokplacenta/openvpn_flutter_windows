@@ -36,6 +36,9 @@ struct InteractiveServiceInfo {
 
 OpenvpnInstallation DetectOpenvpnInstallation();
 
+// Product version of an executable ("2.7.8"), empty when unreadable.
+std::wstring FileProductVersion(const std::wstring& path);
+
 InteractiveServiceInfo QueryInteractiveService();
 
 // Whether the current process token holds the built-in Administrators group

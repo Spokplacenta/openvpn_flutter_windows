@@ -38,6 +38,14 @@ std::wstring WithTrailingBackslash(std::wstring path) {
   return path;
 }
 
+struct ServiceHandleCloser {
+  void operator()(SC_HANDLE handle) const { ::CloseServiceHandle(handle); }
+};
+using ServiceHandle =
+    std::unique_ptr<std::remove_pointer_t<SC_HANDLE>, ServiceHandleCloser>;
+
+}  // namespace
+
 std::wstring FileProductVersion(const std::wstring& path) {
   DWORD handle = 0;
   const DWORD size = ::GetFileVersionInfoSizeW(path.c_str(), &handle);
@@ -59,14 +67,6 @@ std::wstring FileProductVersion(const std::wstring& path) {
          std::to_wstring(LOWORD(info->dwProductVersionMS)) + L"." +
          std::to_wstring(HIWORD(info->dwProductVersionLS));
 }
-
-struct ServiceHandleCloser {
-  void operator()(SC_HANDLE handle) const { ::CloseServiceHandle(handle); }
-};
-using ServiceHandle =
-    std::unique_ptr<std::remove_pointer_t<SC_HANDLE>, ServiceHandleCloser>;
-
-}  // namespace
 
 OpenvpnInstallation DetectOpenvpnInstallation() {
   OpenvpnInstallation result;

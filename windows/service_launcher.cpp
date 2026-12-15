@@ -16,7 +16,24 @@ namespace {
 // How long Terminate waits for the killed process to be gone.
 constexpr DWORD kTerminateWaitMs = 2000;
 
-// "<system text> (<code>)", in English when the system has it.
+// Whether |process| runs openvpn.exe (and not a process that reused the
+// PID).
+bool IsOpenvpnProcess(HANDLE process) {
+  std::vector<wchar_t> path(32768);
+  DWORD size = static_cast<DWORD>(path.size());
+  if (!::QueryFullProcessImageNameW(process, 0, path.data(), &size)) {
+    return false;
+  }
+  const std::wstring name =
+      std::filesystem::path(std::wstring(path.data(), size))
+          .filename()
+          .wstring();
+  return ::CompareStringOrdinal(name.c_str(), -1, L"openvpn.exe", -1, TRUE) ==
+         CSTR_EQUAL;
+}
+
+}  // namespace
+
 std::string Win32ErrorText(DWORD code) {
   wchar_t* buffer = nullptr;
   DWORD size = 0;
@@ -48,24 +65,6 @@ std::string Win32ErrorText(DWORD code) {
   return (result.empty() ? std::string("Error") : result) + " (" +
          std::to_string(code) + ")";
 }
-
-// Whether |process| runs openvpn.exe (and not a process that reused the
-// PID).
-bool IsOpenvpnProcess(HANDLE process) {
-  std::vector<wchar_t> path(32768);
-  DWORD size = static_cast<DWORD>(path.size());
-  if (!::QueryFullProcessImageNameW(process, 0, path.data(), &size)) {
-    return false;
-  }
-  const std::wstring name =
-      std::filesystem::path(std::wstring(path.data(), size))
-          .filename()
-          .wstring();
-  return ::CompareStringOrdinal(name.c_str(), -1, L"openvpn.exe", -1, TRUE) ==
-         CSTR_EQUAL;
-}
-
-}  // namespace
 
 std::filesystem::path DefaultDataDirectory() {
   PWSTR local = nullptr;
