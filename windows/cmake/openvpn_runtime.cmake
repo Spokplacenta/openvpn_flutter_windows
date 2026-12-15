@@ -104,6 +104,13 @@ function(openvpn_flutter_windows_bundled_runtime out_var)
     file(TO_CMAKE_PATH "${runtime_dir}" bin_dir)
     get_filename_component(bin_dir "${bin_dir}" ABSOLUTE)
     message(STATUS "openvpn_flutter_windows: bundled runtime from ${bin_dir}")
+    set(license "")
+    foreach(candidate "${bin_dir}/openvpn-license.txt"
+        "${bin_dir}/license.txt" "${bin_dir}/../license.txt")
+      if(license STREQUAL "" AND EXISTS "${candidate}")
+        get_filename_component(license "${candidate}" ABSOLUTE)
+      endif()
+    endforeach()
   else()
     if(msi STREQUAL "")
       set(msi "${work_dir}/${msi_name}")
@@ -165,6 +172,13 @@ function(openvpn_flutter_windows_bundled_runtime out_var)
         "bin/openvpn.exe in ${extract_dir}, found ${count}")
     endif()
     get_filename_component(bin_dir "${found}" DIRECTORY)
+    # OpenVPN's license.txt: GPL-2.0, and the bundled components' licenses.
+    file(GLOB_RECURSE license LIST_DIRECTORIES false
+      "${extract_dir}/license.txt")
+    list(LENGTH license count)
+    if(count GREATER 1)
+      list(GET license 0 license)
+    endif()
   endif()
 
   # openvpn.exe's own imports, besides Windows and the Visual C++ runtime
@@ -192,6 +206,16 @@ function(openvpn_flutter_windows_bundled_runtime out_var)
     list(APPEND verify_args -Msi "${native_msi}")
   endif()
   _ofw_runtime_powershell(${verify_args})
+
+  # The license goes with the binaries, renamed so that it cannot be taken
+  # for the app's own.
+  if(NOT license STREQUAL "" AND EXISTS "${license}")
+    configure_file("${license}" "${work_dir}/openvpn-license.txt" COPYONLY)
+    list(APPEND files "${work_dir}/openvpn-license.txt")
+  else()
+    message(WARNING "openvpn_flutter_windows: no OpenVPN license.txt found "
+      "next to ${bin_dir}: ship OpenVPN's license with the app yourself.")
+  endif()
 
   set(${out_var} "${files}" PARENT_SCOPE)
 endfunction()

@@ -1,7 +1,7 @@
 # CI only: checks what a build with OPENVPN_FLUTTER_WINDOWS_BUNDLE_RUNTIME=ON
 # put next to the app, independently of the CMake checks: the four files of
-# the target architecture only, signed by OpenVPN Inc., and an openvpn.exe
-# 2.7.8 that loads its DLLs and runs (`--version`).
+# the target architecture only, signed by OpenVPN Inc., OpenVPN's license,
+# and an openvpn.exe 2.7.8 that loads its DLLs and runs (`--version`).
 param(
   [Parameter(Mandatory)] [ValidateSet('x64', 'arm64')] [string] $Arch,
   [Parameter(Mandatory)] [string] $BundleDir
@@ -33,6 +33,13 @@ foreach ($name in $files) {
 # Nothing of the other architecture, and no other OpenVPN file.
 foreach ($name in @("libcrypto-3-$other.dll", "libssl-3-$other.dll", 'openvpnserv.exe', 'tapctl.exe', 'openvpn-gui.exe')) {
   if (Test-Path -LiteralPath (Join-Path $BundleDir $name)) { throw "$name must not be bundled" }
+}
+
+# OpenVPN's license goes with the binaries.
+$license = Join-Path $BundleDir 'openvpn-license.txt'
+if (-not (Test-Path -LiteralPath $license) -or
+    -not (Select-String -LiteralPath $license -Pattern 'GPL license version 2' -Quiet)) {
+  throw 'openvpn-license.txt is missing or is not OpenVPN''s license'
 }
 
 $version = (Get-Item -LiteralPath (Join-Path $BundleDir 'openvpn.exe')).VersionInfo.ProductVersion
