@@ -9,6 +9,7 @@
 #include <thread>
 #include <variant>
 
+#include "json_value.h"
 #include "openvpn_flutter_windows_plugin.h"
 #include "platform_dispatcher.h"
 
@@ -60,6 +61,15 @@ void PumpMessages() {
     ::TranslateMessage(&message);
     ::DispatchMessageW(&message);
   }
+}
+
+bool IsEmittedStage(const std::string& stage) {
+  for (const JsonValue& entry : ContractCases()["emitted_stages"].AsArray()) {
+    if (entry["stage"].AsString() == stage) {
+      return true;
+    }
+  }
+  return false;
 }
 
 }  // namespace
@@ -167,6 +177,70 @@ TEST(OpenvpnFlutterWindowsPlugin, PostedLogsReachTheBufferOnThePumpingThread) {
   const auto& log = std::get<EncodableMap>(logs[0]);
   EXPECT_EQ(std::get<std::string>(log.at(EncodableValue("level"))), "info");
   EXPECT_EQ(std::get<std::string>(log.at(EncodableValue("message"))), "hello");
+}
+
+// The reference cases of test/fixtures/contract_cases.json, which
+// test/contract_test.dart runs through the openvpn_flutter Dart code.
+
+TEST(Contract, ReferenceCasesNameTheUpstreamVersion) {
+  const JsonValue& upstream = ContractCases()["upstream"];
+  EXPECT_EQ(upstream["package"].AsString(), "openvpn_flutter");
+  EXPECT_EQ(upstream["version"].AsString(), "2.0.2");
+}
+
+TEST(Contract, StageAnswersAreEmittedStages) {
+  OpenvpnFlutterWindowsPlugin plugin(nullptr);
+  for (const char* method : {"initialize", "stage"}) {
+    const Reply reply = Call(plugin, method);
+    ASSERT_TRUE(reply.success) << method;
+    EXPECT_TRUE(IsEmittedStage(std::get<std::string>(reply.value))) << method;
+  }
+}
+
+TEST(Contract, NotConnectedStatusIsTheReferenceCase) {
+  const JsonValue* expected = nullptr;
+  for (const JsonValue& entry : ContractCases()["status"].AsArray()) {
+    if (entry["name"].AsString() == "not connected") {
+      expected = &entry["native"];
+    }
+  }
+  ASSERT_NE(expected, nullptr);
+
+  OpenvpnFlutterWindowsPlugin plugin(nullptr);
+  const Reply reply = Call(plugin, "status");
+  ASSERT_TRUE(reply.success);
+  const auto& map = std::get<EncodableMap>(reply.value);
+  EXPECT_EQ(map.size(), expected->AsObject().size());
+  for (const auto& [key, value] : expected->AsObject()) {
+    const auto found = map.find(EncodableValue(key));
+    ASSERT_NE(found, map.end()) << key;
+    if (value.is_null()) {
+      EXPECT_TRUE(found->second.IsNull()) << key;
+    } else {
+      EXPECT_EQ(std::get<int64_t>(found->second), value.AsInteger()) << key;
+    }
+  }
+}
+
+TEST(Contract, LogLinesHaveTheReferenceShape) {
+  const auto& lines = ContractCases()["logs"].AsArray();
+  OpenvpnFlutterWindowsPlugin plugin(nullptr);
+  for (const JsonValue& line : lines) {
+    plugin.PostLog(line["level"].AsString(), line["message"].AsString());
+  }
+  PumpMessages();
+
+  const auto logs = std::get<EncodableList>(Call(plugin, "logs").value);
+  ASSERT_EQ(logs.size(), lines.size());
+  for (size_t i = 0; i < logs.size(); ++i) {
+    const auto& log = std::get<EncodableMap>(logs[i]);
+    EXPECT_EQ(log.size(), lines[i].AsObject().size());
+    EXPECT_GT(std::get<int64_t>(log.at(EncodableValue("time"))), 0);
+    EXPECT_EQ(std::get<std::string>(log.at(EncodableValue("level"))),
+              lines[i]["level"].AsString());
+    EXPECT_EQ(std::get<std::string>(log.at(EncodableValue("message"))),
+              lines[i]["message"].AsString());
+  }
 }
 
 TEST(PlatformDispatcher, RunsTasksPostedFromAnotherThread) {

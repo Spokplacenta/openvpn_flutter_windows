@@ -91,11 +91,15 @@ FetchContent_MakeAvailable(googletest)
 # The plugin's C API is not very useful for unit testing, so build the sources
 # directly into the test binary rather than using the DLL.
 add_executable(${TEST_RUNNER}
+  test/json_value.h
   test/openvpn_flutter_windows_plugin_test.cpp
   ${PLUGIN_SOURCES}
 )
 apply_standard_settings(${TEST_RUNNER})
 target_include_directories(${TEST_RUNNER} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+# The reference cases shared with the Dart tests (see CONTRACT.md).
+target_compile_definitions(${TEST_RUNNER} PRIVATE
+  CONTRACT_CASES_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../test/fixtures/contract_cases.json")
 target_link_libraries(${TEST_RUNNER} PRIVATE flutter_wrapper_plugin
   ${PLUGIN_SYSTEM_LIBRARIES})
 target_link_libraries(${TEST_RUNNER} PRIVATE gtest_main gmock)

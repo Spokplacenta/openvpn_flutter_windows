@@ -1,0 +1,104 @@
+{
+  "description": "Reference cases for the openvpn_flutter 2.x channel contract, as implemented on Windows. Read by test/contract_test.dart (against the real openvpn_flutter Dart code) and by the C++ tests under windows/test. See CONTRACT.md.",
+  "upstream": {
+    "package": "openvpn_flutter",
+    "version": "2.0.2",
+    "commit": "9c4717fa7b50f77a06583fbd879f87370c43e6eb"
+  },
+  "emitted_stages": [
+    { "stage": "disconnected", "group": "disconnected" },
+    { "stage": "connecting", "group": "connecting" },
+    { "stage": "wait_connection", "group": "connecting" },
+    { "stage": "authenticating", "group": "connecting" },
+    { "stage": "get_config", "group": "connecting" },
+    { "stage": "assign_ip", "group": "connecting" },
+    { "stage": "add_routes", "group": "connecting" },
+    { "stage": "resolve", "group": "connecting" },
+    { "stage": "tcp_connect", "group": "connecting" },
+    { "stage": "udp_connect", "group": "connecting" },
+    { "stage": "reconnect", "group": "connecting" },
+    { "stage": "auth_pending", "group": "connecting" },
+    { "stage": "connected", "group": "connected" },
+    { "stage": "disconnecting", "group": "none" },
+    { "stage": "exiting", "group": "none" },
+    { "stage": "auth_failed", "group": "disconnected" },
+    { "stage": "error", "group": "disconnected" }
+  ],
+  "management_states": [
+    { "state": "CONNECTED", "stage": "connected" },
+    { "state": "DISCONNECTED", "stage": "disconnected" },
+    { "state": "NOPROCESS", "stage": "disconnected" },
+    { "state": "EXITING", "stage": "exiting" },
+    { "state": "CONNECTING", "stage": "connecting" },
+    { "state": "WAIT", "stage": "wait_connection" },
+    { "state": "WAIT_ORBOT", "stage": "wait_connection" },
+    { "state": "AUTH", "stage": "authenticating" },
+    { "state": "GET_CONFIG", "stage": "get_config" },
+    { "state": "ASSIGN_IP", "stage": "assign_ip" },
+    { "state": "ADD_ROUTES", "stage": "add_routes" },
+    { "state": "RECONNECTING", "stage": "reconnect" },
+    { "state": "CONNECTRETRY", "stage": "reconnect" },
+    { "state": "RESOLVE", "stage": "resolve" },
+    { "state": "TCP_CONNECT", "stage": "tcp_connect" },
+    { "state": "UDP_CONNECT", "stage": "udp_connect" },
+    { "state": "AUTH_PENDING", "stage": "auth_pending" },
+    { "state": "NEED", "stage": "auth_pending" },
+    { "state": "USER_INPUT", "stage": "auth_pending" },
+    { "state": "AUTH_FAILED", "stage": "auth_failed" }
+  ],
+  "status": [
+    {
+      "name": "not connected",
+      "native": { "connected_on": null, "byte_in": 0, "byte_out": 0 },
+      "expected": { "connected_on": null, "byte_in": "0", "byte_out": "0" }
+    },
+    {
+      "name": "connected",
+      "native": {
+        "connected_on": 1765800000000,
+        "byte_in": 123456,
+        "byte_out": 7890
+      },
+      "expected": {
+        "connected_on": 1765800000000,
+        "byte_in": "123456",
+        "byte_out": "7890"
+      }
+    },
+    {
+      "name": "counters above 32 bits",
+      "native": {
+        "connected_on": 1765800000000,
+        "byte_in": 5000000000,
+        "byte_out": 4294967296
+      },
+      "expected": {
+        "connected_on": 1765800000000,
+        "byte_in": "5000000000",
+        "byte_out": "4294967296"
+      }
+    }
+  ],
+  "logs": [
+    {
+      "time": 1765800000123,
+      "level": "debug",
+      "message": "MANAGEMENT: CMD 'state on'"
+    },
+    {
+      "time": 1765800000456,
+      "level": "info",
+      "message": "OpenVPN 2.7.8 [git:v2.7.8] Windows [SSL (OpenSSL)] arm64"
+    },
+    {
+      "time": 1765800000789,
+      "level": "warning",
+      "message": "WARNING: this configuration may cache passwords in memory"
+    },
+    {
+      "time": 1765800001012,
+      "level": "error",
+      "message": "Options error: In [CMD-LINE]:1: Error opening configuration file: été.ovpn"
+    }
+  ]
+}
