@@ -51,7 +51,7 @@ jobs:
       - run: flutter pub publish --dry-run
 
   cpp-portable:
-    name: Portable C++ (clang, management states)
+    name: Portable C++ (clang)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -59,8 +59,9 @@ jobs:
         with:
           persist-credentials: false
 
-      # The code without Windows headers (management_state.{h,cpp}) and its
-      # GoogleTest tests, fed by test/fixtures/contract_cases.json.
+      # The code without Windows headers and its GoogleTest tests (the list is
+      # in windows/test/portable/CMakeLists.txt), partly fed by
+      # test/fixtures/contract_cases.json.
       - name: Configure with clang
         env:
           CXX: clang++

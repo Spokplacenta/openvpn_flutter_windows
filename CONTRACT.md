@@ -208,9 +208,10 @@ stopped unexpectedly") and sends `error`, then `disconnected`.
 |---|---|---|
 | `not_implemented` | `connect` | `2.0.0-dev.1` only: the package cannot connect yet |
 | `invalid_argument` | `connect` (*planned*) | missing `config`, or `expire_at` in the past (same code as Android) |
-| `openvpn_not_installed` | `connect` (*planned*) | no OpenVPN 2.7 installation found |
-| `openvpn_service_unavailable` | `connect` (*planned*) | the OpenVPN Interactive Service is missing or stopped |
-| `openvpn_not_authorized` | `connect` (*planned*) | the Interactive Service refused the configuration: the user is not in the "OpenVPN Administrators" group and the configuration is outside OpenVPN's `config` folder |
+| `openvpn_not_installed` | `connect` (*planned*) | no OpenVPN 2.7 installation found: `HKLM\SOFTWARE\OpenVPN` is missing, or its `openvpn.exe` is missing |
+| `openvpn_service_unavailable` | `connect` (*planned*) | the OpenVPN Interactive Service (`OpenVPNServiceInteractive`) is not installed or not running, its pipe `\\.\pipe\openvpn\service` does not exist, or it stays busy |
+| `openvpn_not_authorized` | `connect` (*planned*) | the Interactive Service refused the start request with `0x20000001` (`ERROR_STARTUP_DATA`): the user is not in the "OpenVPN Administrators" group and the configuration is outside OpenVPN's `config` folder, or an option is outside the service's whitelist. The message is the service's own, from the second line of its answer |
+| `start_failed` | `connect` (*planned*) | any other failure of the Interactive Service: another error code (the message starts with it, in hexadecimal, followed by the service's text), no answer, or a pipe error. Same code as Android |
 
 For reference, the upstream platforms use `invalid_config` and
 `not_initialized` (Darwin), and `invalid_argument`, `permission_required`,
@@ -218,3 +219,19 @@ For reference, the upstream platforms use `invalid_config` and
 
 The package's own `control` channel answers `invalid_argument` when
 `configure` receives an unknown option or a wrong type.
+
+### Interactive Service answers
+
+`windows/interactive_service_protocol.{h,cpp}` reads them; its tests replay the
+frames recorded in `tool/risk1/RESULTATS.md`. Each answer is three UTF-16
+lines:
+
+| Answer | Line 1 | Line 2 | Line 3 | Result |
+|---|---|---|---|---|
+| started | `0x00000000` | `0x<pid>` | `Process ID` | `openvpn.exe` runs under the user's account |
+| refused | `0x20000001` | why (configuration location or option) | `(null)` | `openvpn_not_authorized` with line 2 |
+| other error | `0x<code>` | context | system text | `start_failed` |
+
+After a start, the service writes a second message, `0x20000000` /
+`OpenVPN exited with error: exit code = N`, when `openvpn.exe` exits with a
+non-zero code. Closing the pipe does not stop `openvpn.exe`.
