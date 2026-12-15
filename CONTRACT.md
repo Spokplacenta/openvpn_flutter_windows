@@ -181,12 +181,21 @@ OpenVPN 2.x states:
 | `AUTH_PENDING`, `NEED`, `USER_INPUT` | `auth_pending` |
 | `AUTH_FAILED` | `auth_failed` |
 
+The translation is `MapManagementState` in
+[`windows/management_state.cpp`](windows/management_state.cpp), portable C++
+tested on Linux too. It differs from Android's `mapState` in two deliberate
+ways: the state name is compared after trimming white space and ignoring the
+case, and a state missing from the table gives no stage at all (the current
+stage is kept), where Android would send the
+lower-case state name, which `fromRaw` reads as `unknown`.
+
 Android's `mapState` also maps the ics-openvpn user interface states
 (`VPN_GENERATE_CONFIG`, `NONETWORK`, `SCREENOFF`, `USERPAUSE`,
 `USER_VPN_PERMISSION`, `USER_VPN_PERMISSION_CANCELLED`); `openvpn.exe` never
 reports them, so Windows leaves them out.
 
-**Unexpected stop.** Like Android, when `openvpn.exe` stops although nobody
+**Unexpected stop.** `StageTracker` in the same file follows
+`VpnController.onState`. Like Android, when `openvpn.exe` stops although nobody
 asked it to (no `disconnect`, no authentication failure, no `SIGTERM` or
 `SIGINT` exit), the plugin sets `last_error` (by default "The OpenVPN process
 stopped unexpectedly") and sends `error`, then `disconnected`.

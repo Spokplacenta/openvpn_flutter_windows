@@ -102,7 +102,14 @@ build\windows\x64\plugins\openvpn_flutter_windows\Debug\openvpn_flutter_windows_
 
 The last command runs the plugin's C++ unit tests (GoogleTest), built along
 with the example. `flutter analyze`, `dart format` and `flutter test` also
-run on macOS and Linux; the C++ code does not build there.
+run on macOS and Linux. The C++ code that does not depend on Windows (the
+management state translation) builds and runs its tests anywhere:
+
+```sh
+cmake -S windows/test/portable -B build/portable
+cmake --build build/portable
+ctest --test-dir build/portable --output-on-failure
+```
 
 ## License
 

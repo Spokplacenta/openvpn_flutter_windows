@@ -50,6 +50,28 @@ jobs:
       - run: flutter test
       - run: flutter pub publish --dry-run
 
+  cpp-portable:
+    name: Portable C++ (clang, management states)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The code without Windows headers (management_state.{h,cpp}) and its
+      # GoogleTest tests, fed by test/fixtures/contract_cases.json.
+      - name: Configure with clang
+        env:
+          CXX: clang++
+        run: |
+          clang++ --version
+          cmake --version
+          cmake -S windows/test/portable -B build/portable -DCMAKE_BUILD_TYPE=Debug
+
+      - run: cmake --build build/portable --parallel
+      - run: ctest --test-dir build/portable --output-on-failure
+
   windows:
     name: Windows ${{ matrix.arch }} (build example, GoogleTest)
     strategy:

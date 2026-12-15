@@ -109,6 +109,46 @@ void main() {
     });
   });
 
+  group('management state variants', () {
+    for (final entry in section('management_state_variants')) {
+      final raw = entry['stage'] as String;
+      test(jsonEncode(entry['state']), () {
+        expect(emitted, contains(raw));
+      });
+    }
+  });
+
+  group('stage scenarios', () {
+    for (final scenario in section('scenarios')) {
+      test(scenario['name'] as String, () {
+        final sent = (scenario['stages'] as List<Object?>).cast<String>();
+        final stages = [
+          for (final raw in sent) VPNStage.fromRaw(overChannel(raw) as String),
+        ];
+        for (final (index, stage) in stages.indexed) {
+          expect(stage, isNot(VPNStage.unknown), reason: sent[index]);
+          expect(emitted, contains(sent[index]));
+        }
+        // OpenVPN.disconnect() waits for a stage of the disconnected group.
+        final stop = sent.indexOf('disconnecting');
+        if (stop >= 0) {
+          expect(stages.skip(stop + 1).any((stage) => stage.isDisconnected),
+              isTrue,
+              reason: 'disconnecting must end in a disconnected stage');
+        }
+        final events =
+            (scenario['events'] as List<Object?>).cast<Map<String, Object?>>();
+        if (events.last['event'] == 'exit') {
+          expect(stages.last, VPNStage.disconnected);
+        }
+        // Like Android: error, then disconnected.
+        for (final (index, raw) in sent.indexed) {
+          if (raw == 'error') expect(sent[index + 1], 'disconnected');
+        }
+      });
+    }
+  });
+
   group('status', () {
     for (final entry in section('status')) {
       test(entry['name'] as String, () {
