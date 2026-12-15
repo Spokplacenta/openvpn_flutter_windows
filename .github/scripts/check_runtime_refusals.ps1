@@ -81,3 +81,5 @@ Copy-Item -LiteralPath $otherExe.FullName -Destination (Join-Path $wrongArchDir 
 Expect-Refused 'wrong-arch-exe' 'PE machine' @($target, "-DOPENVPN_FLUTTER_WINDOWS_RUNTIME_DIR=$wrongArchDir")
 
 'Every input was accepted or refused as expected'
+# The last refused check left a non-zero $LASTEXITCODE: not this script's.
+exit 0
