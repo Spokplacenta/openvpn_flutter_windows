@@ -337,8 +337,9 @@ void ConnectedScript(FakeServer& server, const std::string& password) {
 
 std::vector<std::string> LogMessages(OpenvpnFlutterWindowsPlugin& plugin) {
   std::vector<std::string> messages;
-  for (const EncodableValue& line :
-       std::get<EncodableList>(Call(plugin, "logs")->value)) {
+  // Kept alive for the loop: the list lives in the reply.
+  const std::shared_ptr<AsyncReply> reply = Call(plugin, "logs");
+  for (const EncodableValue& line : std::get<EncodableList>(reply->value)) {
     const auto& map = std::get<EncodableMap>(line);
     messages.push_back(
         std::get<std::string>(map.at(EncodableValue("message"))));
@@ -383,11 +384,11 @@ TEST(PluginConnect, ConnectsCountsAndDisconnectsWithinTenSeconds) {
 
     ASSERT_TRUE(PumpUntil([&] { return Stage(*plugin) == "connected"; }));
     ASSERT_TRUE(PumpUntil([&] {
-      const auto& status =
+      const EncodableMap status =
           std::get<EncodableMap>(Call(*plugin, "status")->value);
       return std::get<int64_t>(status.at(EncodableValue("byte_out"))) == 8192;
     }));
-    const auto& status =
+    const EncodableMap status =
         std::get<EncodableMap>(Call(*plugin, "status")->value);
     EXPECT_EQ(std::get<int64_t>(status.at(EncodableValue("connected_on"))),
               int64_t{1761487205000});
