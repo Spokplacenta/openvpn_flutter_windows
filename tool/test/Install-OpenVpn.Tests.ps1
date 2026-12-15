@@ -185,11 +185,19 @@ Describe 'Authenticode check' {
         Should -Invoke Invoke-Msiexec -Times 1 -Exactly
     }
 
-    It 'finds an unsigned file, even while it is locked (real check)' {
-        $msi = New-TestMsi
-        $stream = Open-MsiLocked $msi
+    It 'refuses a file that is not a signed MSI (real check)' {
+        # Not an MSI at all: the MSI trust provider answers UnknownError.
+        Get-SignatureProblem (New-TestMsi) | Should -Match '^signature status is '
+    }
+
+    It 'still reads the signature of a locked file (real check)' {
+        # An unsigned script, which Authenticode reads as NotSigned: the
+        # status shows that the lock did not stop the check from opening it.
+        $file = Join-Path $TestDrive 'unsigned.ps1'
+        [IO.File]::WriteAllText($file, "'unsigned'")
+        $stream = Open-MsiLocked $file
         try {
-            Get-SignatureProblem $msi | Should -Match 'NotSigned'
+            Get-SignatureProblem $file | Should -Match 'NotSigned'
         }
         finally {
             $stream.Dispose()
