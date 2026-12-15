@@ -46,6 +46,184 @@
     { "state": "USER_INPUT", "stage": "auth_pending" },
     { "state": "AUTH_FAILED", "stage": "auth_failed" }
   ],
+  "management_state_variants": [
+    { "state": "connected", "stage": "connected" },
+    { "state": "  CONNECTED  ", "stage": "connected" },
+    { "state": "Tcp_Connect\r\n", "stage": "tcp_connect" },
+    { "state": "\tauth_pending ", "stage": "auth_pending" },
+    { "state": "Exiting", "stage": "exiting" }
+  ],
+  "unknown_management_states": [
+    "",
+    "   ",
+    "CONNECT",
+    "CONNECTED_X",
+    "CON NECTED",
+    "connected;",
+    "VPN_GENERATE_CONFIG",
+    "NONETWORK",
+    "SCREENOFF",
+    "USERPAUSE",
+    "USER_VPN_PERMISSION",
+    "USER_VPN_PERMISSION_CANCELLED"
+  ],
+  "scenarios": [
+    {
+      "name": "connect then disconnect",
+      "events": [
+        { "event": "connect" },
+        { "event": "state", "state": "CONNECTING", "message": "" },
+        { "event": "state", "state": "RESOLVE", "message": "" },
+        { "event": "state", "state": "WAIT", "message": "" },
+        { "event": "state", "state": "AUTH", "message": "" },
+        { "event": "state", "state": "GET_CONFIG", "message": "" },
+        { "event": "state", "state": "ASSIGN_IP", "message": "" },
+        { "event": "state", "state": "ADD_ROUTES", "message": "" },
+        { "event": "state", "state": "CONNECTED", "message": "SUCCESS" },
+        { "event": "stop" },
+        { "event": "state", "state": "EXITING", "message": "SIGTERM" },
+        { "event": "exit" }
+      ],
+      "stages": [
+        "connecting",
+        "resolve",
+        "wait_connection",
+        "authenticating",
+        "get_config",
+        "assign_ip",
+        "add_routes",
+        "connected",
+        "disconnecting",
+        "exiting",
+        "disconnected"
+      ],
+      "last_error": null
+    },
+    {
+      "name": "TCP connection that reconnects",
+      "events": [
+        { "event": "connect" },
+        { "event": "state", "state": "TCP_CONNECT", "message": "" },
+        { "event": "state", "state": "CONNECTED", "message": "SUCCESS" },
+        { "event": "state", "state": "RECONNECTING", "message": "ping-restart" },
+        { "event": "state", "state": "RECONNECTING", "message": "ping-restart" },
+        { "event": "state", "state": "TCP_CONNECT", "message": "" },
+        { "event": "state", "state": "CONNECTED", "message": "SUCCESS" }
+      ],
+      "stages": [
+        "tcp_connect",
+        "connected",
+        "reconnect",
+        "tcp_connect",
+        "connected"
+      ],
+      "last_error": null
+    },
+    {
+      "name": "unexpected stop without an error line",
+      "events": [
+        { "event": "connect" },
+        { "event": "state", "state": "CONNECTING", "message": "" },
+        { "event": "state", "state": "CONNECTED", "message": "SUCCESS" },
+        { "event": "exit" }
+      ],
+      "stages": ["connecting", "connected", "error", "disconnected"],
+      "last_error": "The OpenVPN process stopped unexpectedly"
+    },
+    {
+      "name": "unexpected stop keeps the last error line",
+      "events": [
+        { "event": "connect" },
+        { "event": "state", "state": "CONNECTING", "message": "" },
+        { "event": "error_log", "message": "TLS Error: TLS handshake failed" },
+        { "event": "state", "state": "EXITING", "message": "tls-error" },
+        { "event": "exit" }
+      ],
+      "stages": ["connecting", "exiting", "error", "disconnected"],
+      "last_error": "TLS Error: TLS handshake failed"
+    },
+    {
+      "name": "SIGTERM from elsewhere is not an error",
+      "events": [
+        { "event": "connect" },
+        { "event": "state", "state": "CONNECTING", "message": "" },
+        { "event": "state", "state": "CONNECTED", "message": "SUCCESS" },
+        { "event": "state", "state": "EXITING", "message": "SIGTERM" },
+        { "event": "exit" }
+      ],
+      "stages": ["connecting", "connected", "exiting", "disconnected"],
+      "last_error": null
+    },
+    {
+      "name": "authentication failure",
+      "events": [
+        { "event": "connect" },
+        { "event": "state", "state": "CONNECTING", "message": "" },
+        { "event": "state", "state": "AUTH", "message": "" },
+        { "event": "state", "state": "AUTH_FAILED", "message": "bad credentials" },
+        { "event": "exit" }
+      ],
+      "stages": ["connecting", "authenticating", "auth_failed", "disconnected"],
+      "last_error": "Authentication failed: bad credentials"
+    },
+    {
+      "name": "unknown states keep the current stage",
+      "events": [
+        { "event": "connect" },
+        { "event": "state", "state": "CONNECTING", "message": "" },
+        { "event": "state", "state": "SOMETHING_NEW", "message": "" },
+        { "event": "state", "state": "", "message": "" },
+        { "event": "state", "state": "CONNECTED", "message": "SUCCESS" }
+      ],
+      "stages": ["connecting", "connected"],
+      "last_error": null
+    },
+    {
+      "name": "case and spaces of the state are ignored",
+      "events": [
+        { "event": "connect" },
+        { "event": "state", "state": " connecting ", "message": "" },
+        { "event": "state", "state": "Connected\r\n", "message": "SUCCESS" }
+      ],
+      "stages": ["connecting", "connected"],
+      "last_error": null
+    },
+    {
+      "name": "disconnect before any state",
+      "events": [
+        { "event": "connect" },
+        { "event": "stop" },
+        { "event": "exit" }
+      ],
+      "stages": ["disconnecting", "disconnected"],
+      "last_error": null
+    },
+    {
+      "name": "disconnect at rest sends nothing",
+      "events": [{ "event": "stop" }],
+      "stages": [],
+      "last_error": null
+    },
+    {
+      "name": "a new connection forgets the last error",
+      "events": [
+        { "event": "connect" },
+        { "event": "state", "state": "CONNECTING", "message": "" },
+        { "event": "exit" },
+        { "event": "connect" },
+        { "event": "state", "state": "CONNECTING", "message": "" },
+        { "event": "state", "state": "CONNECTED", "message": "SUCCESS" }
+      ],
+      "stages": [
+        "connecting",
+        "error",
+        "disconnected",
+        "connecting",
+        "connected"
+      ],
+      "last_error": null
+    }
+  ],
   "status": [
     {
       "name": "not connected",
