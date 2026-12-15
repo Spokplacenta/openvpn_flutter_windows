@@ -18,9 +18,9 @@ package implements it on Windows.
   tests under `windows/test` read the same file, so the Dart and the native
   sides cannot drift apart.
 
-Package status: `2.0.0-dev.1`. Rows marked *planned* describe what the
-plugin will answer once `connect` is implemented; today `connect` fails with
-`not_implemented` (see [Error codes](#error-codes)).
+Package status: `2.0.0-dev.1`. Every method below is implemented on Windows;
+see [Connection on Windows](#connection-on-windows) for what `connect` and
+`disconnect` do there.
 
 ## Channels
 
@@ -64,9 +64,10 @@ error:
   Windows equivalent) and `cert_is_required` (OpenVPN 2.7 reads the
   configuration as it is).
 
-`name` has no system-level use on Windows. `expire_at` (*planned*) disconnects at
-that time while the app runs; a time in the past fails with
-`invalid_argument`, as on Android.
+`name` has no system-level use on Windows. `expire_at` disconnects at that
+time while the app runs (a timer of the plugin: unlike Android, nothing ends
+the connection once the app is gone, see below); a time in the past fails
+with `invalid_argument`, as on Android, and `0` or less means none.
 
 ## `status`
 
@@ -155,8 +156,7 @@ Groups:
 ### Stages emitted by Windows
 
 Windows only sends canonical names, never an alias and never a name that
-`fromRaw` would turn into `unknown`. Until `connect` is implemented, only
-`disconnected` is sent.
+`fromRaw` would turn into `unknown`.
 
 | Stage | Group | When |
 |---|---|---|
@@ -236,18 +236,105 @@ stopped unexpectedly") and sends `error`, then `disconnected`.
 6. `disconnect` sends `disconnecting` and `signal SIGTERM`. When the interface
    closes, `openvpn.exe` has exited: the unexpected stop rule above applies.
 
+## Connection on Windows
+
+`windows/vpn_session.{h,cpp}` (portable) runs one `connect`, and
+`windows/service_launcher.{h,cpp}` is its Windows side.
+
+**Data folder.** `%LOCALAPPDATA%\<name of the app's executable>\openvpn_flutter`
+by default, or the folder given to `OpenVpnFlutterWindows.configure(dataDir:)`.
+When the plugin creates it, it gets a protected DACL: full access for the
+current user and for `SYSTEM`, nothing inherited (mode `0700` elsewhere). A
+folder that already exists keeps its permissions. Each connection writes two
+files in it, each readable by the current user only:
+
+- `config-<random>.ovpn`: the `config` given to `connect`, as is;
+- `management-<random>.pw`: the random management password.
+
+Both are deleted when the connection ends (`disconnect`, `expire_at`, failure
+or unexpected stop) and when the plugin goes away. Files of this form left by
+a killed app are deleted by the next `connect`.
+
+**`connect`**:
+
+1. The arguments are checked first, and the call fails at once with
+   `invalid_argument` (not a map, wrong types, `expire_at` in the past) or
+   `invalid_config` (missing or empty `config`).
+2. The rest runs on a worker thread, so the platform thread never waits on
+   the service. A connection that still runs is stopped first: one
+   connection at a time. A second `connect` while the first one is still
+   starting fails with `start_failed`.
+3. The plugin checks the OpenVPN installation and the Interactive Service
+   (`openvpn_not_installed`, `openvpn_service_unavailable`), writes the files,
+   and sends the start request to the service:
+   `--config <file> --management 127.0.0.1 <free port> <password file>
+   --management-hold --management-query-passwords`, with the data folder as
+   working directory.
+4. When the service answers with the PID of `openvpn.exe`, `connect` returns
+   `true` and the stages follow on `vpnstage`, from `connecting`. Otherwise
+   it fails with the service's code (`openvpn_not_authorized`,
+   `start_failed`, see [Error codes](#error-codes)), `last_error` is the same
+   message, no stage is sent (the stage stays `disconnected`) and no file is
+   left.
+5. The management client answers the credential requests: `username` and
+   `password` for `'Auth'`, `private_key_password` for `'Private Key'`.
+
+**`disconnect`** returns `null` at once; then:
+
+1. `disconnecting`, and `signal SIGTERM` on the management interface;
+2. if `openvpn.exe` is still running 5 s later, the plugin kills it with
+   `TerminateProcess`, through a handle opened right after the start (so a
+   reused PID is never killed);
+3. `disconnected` once the management interface closes, or at most 2 s after
+   the kill.
+
+`disconnected` therefore comes within about 7 s of `disconnect`, inside the
+10 s the Dart side waits for (unless `disconnect` is called while `connect` is
+still waiting for the service, which answers within 10 s). **Limit:** the Interactive Service starts `openvpn.exe` under the
+user's account, but the security of the process decides whether the user
+may kill it. When `OpenProcess` or `TerminateProcess` is refused, the plugin
+sends `error`, then `disconnected`, with `last_error` = "openvpn.exe did not
+exit after SIGTERM and could not be stopped: …", and `openvpn.exe` may keep
+running. This has not been seen yet: `openvpn.exe` exits on `SIGTERM`.
+
+**`expire_at`** sends the same `signal SIGTERM` at that time, with the log
+line "expire_at reached: disconnecting", and no `last_error`. It is a timer of
+the plugin: it does not survive the app.
+
+**When the app exits**, the plugin stops `openvpn.exe` the same way, without
+sending stages any more.
+
+**`status`**: `connected_on` and the counters of the current connection,
+`null` and `0` otherwise.
+
+**`last_error`**: the error of the last `connect` (start failure), or why the
+last connection failed or stopped: `Authentication failed: …`, the last
+error logged by OpenVPN, "The OpenVPN process stopped unexpectedly", or the
+service's exit message ("OpenVPN exited with error: exit code = 1") when
+`openvpn.exe` exits before its management interface could be reached.
+`null` after a normal `disconnect` or `expire_at`. A new `connect` clears it.
+
+| Situation | `connect` | Stages | `last_error` |
+|---|---|---|---|
+| OpenVPN or its service missing | `openvpn_not_installed`, `openvpn_service_unavailable` | none | the error's message |
+| user outside "OpenVPN Administrators" | `openvpn_not_authorized` | none | the service's message |
+| credentials refused | `true` | … `authenticating`, `auth_failed`, `exiting`, `disconnected` | `Authentication failed: Verification Failed: 'Auth'` |
+| `openvpn.exe` stops on its own | `true` | … `error`, `disconnected` | its last error line, or "The OpenVPN process stopped unexpectedly" |
+| `openvpn.exe` exits at once (bad configuration) | `true` | `connecting`, `error`, `disconnected` | the service's exit message |
+| `disconnect` | `true` | … `disconnecting`, `exiting`, `disconnected` | `null` |
+
 ## Error codes
 
 `PlatformException` codes of `vpncontrol` on Windows:
 
 | Code | Method | Meaning |
 |---|---|---|
-| `not_implemented` | `connect` | `2.0.0-dev.1` only: the package cannot connect yet |
-| `invalid_argument` | `connect` (*planned*) | missing `config`, or `expire_at` in the past (same code as Android) |
-| `openvpn_not_installed` | `connect` (*planned*) | no OpenVPN 2.7 installation found: `HKLM\SOFTWARE\OpenVPN` is missing, or its `openvpn.exe` is missing |
-| `openvpn_service_unavailable` | `connect` (*planned*) | the OpenVPN Interactive Service (`OpenVPNServiceInteractive`) is not installed or not running, its pipe `\\.\pipe\openvpn\service` does not exist, or it stays busy |
-| `openvpn_not_authorized` | `connect` (*planned*) | the Interactive Service refused the start request with `0x20000001` (`ERROR_STARTUP_DATA`): the user is not in the "OpenVPN Administrators" group and the configuration is outside OpenVPN's `config` folder, or an option is outside the service's whitelist. The message is the service's own, from the second line of its answer |
-| `start_failed` | `connect` (*planned*) | any other failure of the Interactive Service: another error code (the message starts with it, in hexadecimal, followed by the service's text), no answer, or a pipe error. Same code as Android |
+| `invalid_argument` | `connect` | the arguments are not a map or have a wrong type, or `expire_at` is in the past (same code and message as Android) |
+| `invalid_config` | `connect` | `config` is missing or empty (same code as Android and Darwin) |
+| `openvpn_not_installed` | `connect` | no OpenVPN 2.7 installation found: `HKLM\SOFTWARE\OpenVPN` is missing, or its `openvpn.exe` is missing |
+| `openvpn_service_unavailable` | `connect` | the OpenVPN Interactive Service (`OpenVPNServiceInteractive`) is not installed or not running, its pipe `\\.\pipe\openvpn\service` does not exist, or it stays busy |
+| `openvpn_not_authorized` | `connect` | the Interactive Service refused the start request with `0x20000001` (`ERROR_STARTUP_DATA`): the user is not in the "OpenVPN Administrators" group and the configuration is outside OpenVPN's `config` folder, or an option is outside the service's whitelist. The message is the service's own, from the second line of its answer |
+| `start_failed` | `connect` | any other failure of the Interactive Service: another error code (the message starts with it, in hexadecimal, followed by the service's text), no answer, or a pipe error; the data folder or its files cannot be written; no free loopback port; another `connect` is still starting. Same code as Android |
 
 For reference, the upstream platforms use `invalid_config` and
 `not_initialized` (Darwin), and `invalid_argument`, `permission_required`,
